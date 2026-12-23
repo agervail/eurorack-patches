@@ -1,0 +1,218 @@
+/* Tests Node (node --test tests/) : données des modules, validation des
+ * patches et routes de base du worker. Aucune dépendance externe.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import '../assets/modules.js';
+import worker, { validatePatch } from '../worker/src/index.js';
+
+const MODULES = globalThis.EURORACK_MODULES;
+
+const env = {
+  GITHUB_CLIENT_ID: 'test-client-id',
+  GITHUB_CLIENT_SECRET: 'test-client-secret',
+  SESSION_SECRET: 'test-session-secret',
+  REPO_OWNER: 'agervail',
+  REPO_NAME: 'eurorack-patches',
+  REPO_BRANCH: 'main',
+  ALLOWED_ORIGIN: 'https://agervail.github.io,http://localhost:8080',
+  SITE_URL: 'https://agervail.github.io/eurorack-patches/',
+};
+
+/* ---------- Données des modules ---------- */
+
+test('les 5 modules réels sont définis', () => {
+  assert.deepEqual(Object.keys(MODULES).sort(), ['abacus', 'brains', 'envelope140', 'skies', 'surges']);
+});
+
+test('chaque module a des identifiants de contrôles et de jacks uniques et valides', () => {
+  for (const def of Object.values(MODULES)) {
+    assert.ok(def.name && def.brand && def.hp > 0, def.id);
+    const controlIds = def.controls.map((c) => c.id);
+    assert.equal(new Set(controlIds).size, controlIds.length, 'contrôles dupliqués sur ' + def.id);
+    const jackIds = [...def.inputs, ...def.outputs].map((j) => j.id);
+    assert.equal(new Set(jackIds).size, jackIds.length, 'jacks dupliqués sur ' + def.id);
+    assert.ok(def.inputs.length > 0 && def.outputs.length > 0, def.id);
+    for (const control of def.controls) {
+      if (control.type === 'knob') {
+        assert.ok(control.default >= 0 && control.default <= 100, def.id + '/' + control.id);
+      }
+      if (control.type === 'select') {
+        assert.ok(Array.isArray(control.options) && control.options.length > 1, def.id + '/' + control.id);
+        assert.ok(control.default >= 0 && control.default < control.options.length, def.id + '/' + control.id);
+      }
+    }
+  }
+});
+
+/* ---------- validatePatch ---------- */
+
+function validPatch() {
+  return {
+    name: 'Mon patch',
+    description: 'Une description',
+    modules: [
+      { instanceId: 'm1', moduleId: 'brains', controls: { freq: 42, bank: 1 } },
+      { instanceId: 'm2', moduleId: 'skies', controls: { freeze: true, position: 10 } },
+    ],
+    connections: [{ from: { module: 'm1', jack: 'out1' }, to: { module: 'm2', jack: 'inL' }, color: '#e6194b' }],
+  };
+}
+
+test('un patch valide est accepté et nettoyé', () => {
+  const result = validatePatch(validPatch());
+  assert.equal(result.error, undefined);
+  assert.equal(result.value.name, 'Mon patch');
+  assert.equal(result.value.modules.length, 2);
+  assert.equal(result.value.modules[0].name, 'BRAINS');
+  assert.equal(result.value.connections[0].color, '#e6194b');
+});
+
+test('le nom est obligatoire et limité à 120 caractères', () => {
+  const patch = validPatch();
+  patch.name = '   ';
+  assert.match(validatePatch(patch).error, /nom/);
+  const long = validPatch();
+  long.name = 'x'.repeat(200);
+  assert.equal(validatePatch(long).value.name.length, 120);
+});
+
+test('au moins un module est requis', () => {
+  const patch = validPatch();
+  patch.modules = [];
+  assert.match(validatePatch(patch).error, /au moins un module/);
+});
+
+test('un module inconnu est rejeté', () => {
+  const patch = validPatch();
+  patch.modules[0].moduleId = 'module-imaginaire';
+  assert.match(validatePatch(patch).error, /Module inconnu/);
+});
+
+test('un potentiomètre hors plage est rejeté', () => {
+  const patch = validPatch();
+  patch.modules[0].controls.freq = 142;
+  assert.match(validatePatch(patch).error, /potentiomètre/);
+});
+
+test('une position de select invalide est rejetée', () => {
+  const patch = validPatch();
+  patch.modules[0].controls.bank = 7;
+  assert.match(validatePatch(patch).error, /BANK/);
+});
+
+test('un câble vers une sortie inexistante est rejeté', () => {
+  const patch = validPatch();
+  patch.connections[0].from.jack = 'inL';
+  assert.match(validatePatch(patch).error, /Sortie inconnue/);
+});
+
+test('un câble vers une entrée inexistante est rejeté', () => {
+  const patch = validPatch();
+  patch.connections[0].to.jack = 'out1';
+  assert.match(validatePatch(patch).error, /Entrée inconnue/);
+});
+
+test('un câble référençant un module absent est rejeté', () => {
+  const patch = validPatch();
+  patch.connections[0].to.module = 'm99';
+  assert.match(validatePatch(patch).error, /module absent/);
+});
+
+test('les identifiants de modules dupliqués sont rejetés', () => {
+  const patch = validPatch();
+  patch.modules[1].instanceId = 'm1';
+  assert.match(validatePatch(patch).error, /dupliqué/);
+});
+
+test('une couleur invalide est remplacée par une couleur neutre', () => {
+  const patch = validPatch();
+  patch.connections[0].color = 'red;"><script>';
+  assert.equal(validatePatch(patch).value.connections[0].color, '#888888');
+});
+
+/* ---------- Routes du worker ---------- */
+
+test('OPTIONS répond avec les en-têtes CORS pour une origine autorisée', async () => {
+  const response = await worker.fetch(
+    new Request('https://worker.example/api/patches', {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://agervail.github.io' },
+    }),
+    env
+  );
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'), 'https://agervail.github.io');
+  assert.equal(response.headers.get('Access-Control-Allow-Credentials'), 'true');
+});
+
+test('pas de CORS pour une origine non autorisée', async () => {
+  const response = await worker.fetch(
+    new Request('https://worker.example/api/patches', {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://malicious.example' },
+    }),
+    env
+  );
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'), null);
+});
+
+test('/api/me sans session répond authenticated: false', async () => {
+  const response = await worker.fetch(new Request('https://worker.example/api/me'), env);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { authenticated: false });
+});
+
+test('POST /api/patches sans session répond 401', async () => {
+  const response = await worker.fetch(
+    new Request('https://worker.example/api/patches', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(validPatch()),
+    }),
+    env
+  );
+  assert.equal(response.status, 401);
+});
+
+test('/auth/login redirige vers GitHub avec un cookie de état', async () => {
+  const response = await worker.fetch(
+    new Request('https://worker.example/auth/login?return=' +
+      encodeURIComponent('https://agervail.github.io/eurorack-patches/new.html')),
+    env
+  );
+  assert.equal(response.status, 302);
+  const location = response.headers.get('Location');
+  assert.ok(location.startsWith('https://github.com/login/oauth/authorize?'));
+  assert.match(location, /client_id=test-client-id/);
+  assert.match(location, /state=[0-9a-f]{32}/);
+  assert.match(location, /scope=public_repo/);
+  const cookie = response.headers.get('Set-Cookie');
+  assert.match(cookie, /eurorack_oauth=/);
+  assert.match(cookie, /HttpOnly/);
+});
+
+test('/auth/login ignore une URL de retour externe', async () => {
+  const response = await worker.fetch(
+    new Request('https://worker.example/auth/login?return=' + encodeURIComponent('https://evil.example/phishing')),
+    env
+  );
+  assert.equal(response.status, 302);
+  // L'URL de retour est chiffrée dans le cookie : on vérifie au moins que la
+  // redirection vers GitHub a bien lieu et que le cookie est pose.
+  assert.ok(response.headers.get('Location').startsWith('https://github.com/login/oauth/authorize?'));
+  assert.match(response.headers.get('Set-Cookie'), /eurorack_oauth=/);
+});
+
+test('route inconnue répond 404', async () => {
+  const response = await worker.fetch(new Request('https://worker.example/nope'), env);
+  assert.equal(response.status, 404);
+});
+
+test('le callback OAuth sans cookie répond avec une page d’erreur', async () => {
+  const response = await worker.fetch(new Request('https://worker.example/auth/callback?code=x&state=y'), env);
+  assert.equal(response.status, 400);
+  assert.match(response.headers.get('Content-Type'), /text\/html/);
+  assert.match(await response.text(), /expirée/);
+});

@@ -1,0 +1,16 @@
+name = "eurorack-patches"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+# Variables non sensibles. Les secrets (GITHUB_CLIENT_ID,
+# GITHUB_CLIENT_SECRET, SESSION_SECRET) se configurent avec
+# `wrangler secret put <NOM>` — voir docs/DEPLOYMENT.md.
+[vars]
+REPO_OWNER = "agervail"
+REPO_NAME = "eurorack-patches"
+REPO_BRANCH = "main"
+# Origine du front GitHub Pages (pas d'URL trailing slash). Plusieurs
+# origines possibles en les séparant par des virgules (dev local inclus).
+ALLOWED_ORIGIN = "https://agervail.github.io,http://localhost:8080"
+# URL publique du site, utilisée pour les redirections après connexion.
+SITE_URL = "https://agervail.github.io/eurorack-patches/"

@@ -1,0 +1,136 @@
+/* Création d'un patch : palette des modules réels, rack câblable,
+ * sauvegarde via le worker (authentification GitHub requise).
+ */
+(function () {
+  const common = window.EurorackCommon;
+  const MODULES = window.EURORACK_MODULES;
+  common.renderHeader('new');
+
+  const gate = document.getElementById('auth-gate');
+  const saveButton = document.getElementById('save-button');
+  const saveStatus = document.getElementById('save-status');
+  const saveError = document.getElementById('save-error');
+  const nameInput = document.getElementById('patch-name');
+  const descriptionInput = document.getElementById('patch-description');
+
+  const rack = window.EurorackRack.create(document.getElementById('rack'), {
+    readonly: false,
+    onChange: function () {
+      saveStatus.textContent = '';
+    },
+  });
+
+  /* Palette des modules réels */
+  const palette = document.getElementById('palette');
+  Object.values(MODULES).forEach((def) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'palette-button';
+    button.innerHTML =
+      '＋ ' + common.escapeHtml(def.name) +
+      '<small>' + common.escapeHtml(def.category) + ' · ' + def.hp + ' HP</small>';
+    button.title = def.description;
+    button.addEventListener('click', () => rack.addModule(def.id));
+    palette.appendChild(button);
+  });
+
+  /* Contrôle d'authentification */
+  function setSaveEnabled(enabled, reason) {
+    saveButton.disabled = !enabled;
+    saveButton.title = enabled ? '' : reason || '';
+  }
+
+  if (!common.workerConfigured()) {
+    gate.innerHTML =
+      '<div class="notice notice-warning">La sauvegarde en ligne n’est pas encore configurée : ' +
+      'le worker d’authentification doit être déployé puis renseigné dans <code>assets/config.js</code>. ' +
+      'Consulte <code>docs/DEPLOYMENT.md</code>. En attendant, tu peux construire ton patch ici et ' +
+      'l’exporter en JSON.</div>';
+    setSaveEnabled(false, 'Worker non configuré');
+    addExportButton();
+  } else {
+    common.getMe().then((user) => {
+      if (user) {
+        gate.innerHTML =
+          '<div class="notice">Connecté en tant que <strong>' + common.escapeHtml(user.login) +
+          '</strong> — la sauvegarde créera un fichier JSON dans le dossier <code>patches/</code> du repo.</div>';
+        setSaveEnabled(true);
+      } else {
+        gate.innerHTML =
+          '<div class="notice notice-warning">La sauvegarde est réservée aux collaborateurs du repo. ' +
+          '<a href="' + common.loginUrl() + '">Connecte-toi avec GitHub</a> pour enregistrer ton patch. ' +
+          'Tu peux malgré tout composer ton patch et l’exporter en JSON.</div>';
+        setSaveEnabled(false, 'Connexion GitHub requise');
+        addExportButton();
+      }
+    });
+  }
+
+  function addExportButton() {
+    const exportButton = document.createElement('button');
+    exportButton.type = 'button';
+    exportButton.className = 'button button-secondary';
+    exportButton.textContent = '⬇ Exporter en JSON';
+    exportButton.addEventListener('click', exportJson);
+    saveButton.parentNode.appendChild(exportButton);
+  }
+
+  function buildPatch() {
+    const rackState = rack.getPatch();
+    return {
+      format: 1,
+      name: nameInput.value.trim(),
+      description: descriptionInput.value.trim(),
+      modules: rackState.modules,
+      connections: rackState.connections,
+    };
+  }
+
+  function exportJson() {
+    const patch = buildPatch();
+    if (!patch.name) {
+      saveError.innerHTML = '<div class="notice notice-error">Donne un nom au patch avant d’exporter.</div>';
+      return;
+    }
+    const blob = new Blob([JSON.stringify(patch, null, 2)], { type: 'application/json' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = patch.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.json';
+    link.click();
+    URL.revokeObjectURL(link.href);
+  }
+
+  saveButton.addEventListener('click', async () => {
+    saveError.innerHTML = '';
+    const patch = buildPatch();
+    if (!patch.name) {
+      saveError.innerHTML = '<div class="notice notice-error">Le nom du patch est obligatoire.</div>';
+      nameInput.focus();
+      return;
+    }
+    if (!patch.modules.length) {
+      saveError.innerHTML = '<div class="notice notice-error">Ajoute au moins un module au rack.</div>';
+      return;
+    }
+    saveButton.disabled = true;
+    saveStatus.textContent = 'Sauvegarde en cours…';
+    try {
+      const response = await common.api('/api/patches', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.error || 'Erreur ' + response.status + ' lors de la sauvegarde.');
+      }
+      saveStatus.textContent = 'Patch sauvegardé ! Redirection…';
+      window.location.href = common.patchPageUrl(data.id);
+    } catch (error) {
+      saveError.innerHTML =
+        '<div class="notice notice-error">' + common.escapeHtml(error.message) + '</div>';
+      saveStatus.textContent = '';
+      setSaveEnabled(true);
+    }
+  });
+})();

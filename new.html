@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nouveau patch — Eurorack Patches</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <main>
+    <h1>Créer un patch</h1>
+    <div id="auth-gate"></div>
+
+    <form id="patch-form" class="patch-form">
+      <div>
+        <label for="patch-name">Nom du patch *</label>
+        <input type="text" id="patch-name" maxlength="120" required placeholder="Ex. Nuages granuleux en do mineur">
+      </div>
+      <div>
+        <label for="patch-description">Description / notes</label>
+        <textarea id="patch-description" maxlength="5000" placeholder="Intention sonore, astuces de réglage, contexte d'utilisation…"></textarea>
+      </div>
+    </form>
+
+    <h2>Modules du rack</h2>
+    <p class="cabling-help">Ajoute tes modules, règle les potentiomètres (glisser vers le haut/bas, double-clic pour
+      réinitialiser), puis câble : clique sur une <strong>sortie</strong> (entourée d'orange) puis sur une
+      <strong>entrée</strong> (entourée de bleu). Clique sur un câble pour le débrancher, Échap pour annuler.</p>
+    <div id="palette" class="palette"></div>
+    <div id="rack"></div>
+
+    <div class="form-actions">
+      <button type="button" class="button" id="save-button">💾 Sauvegarder le patch</button>
+      <span id="save-status" class="muted"></span>
+    </div>
+    <div id="save-error"></div>
+  </main>
+  <script src="assets/config.js"></script>
+  <script src="assets/modules.js"></script>
+  <script src="assets/rack.js"></script>
+  <script src="assets/common.js"></script>
+  <script src="assets/new.js"></script>
+</body>
+</html>
