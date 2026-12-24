@@ -356,3 +356,48 @@ test('getMe partage la même requête entre appels simultanés', async (t) => {
   assert.equal(thirdUser.login, 'agervail');
   assert.equal(calls, 1);
 });
+
+test('waitForPatchPublication attend que le JSON soit disponible', async () => {
+  const responses = [{ ok: false, status: 404 }, { ok: true, status: 200 }];
+  let calls = 0;
+  let slept = 0;
+
+  const result = await globalThis.EurorackCommon.waitForPatchPublication('patch test', {
+    maxAttempts: 3,
+    intervalMs: 25,
+    fetchImpl: async (url, options) => {
+      calls += 1;
+      assert.equal(url, 'patches/patch%20test.json');
+      assert.equal(options.cache, 'no-store');
+      return responses[calls - 1];
+    },
+    sleep: async (ms) => {
+      slept += ms;
+    },
+  });
+
+  assert.equal(result, true);
+  assert.equal(calls, 2);
+  assert.equal(slept, 25);
+});
+
+test('waitForPatchPublication abandonne après le nombre maximal d’essais', async () => {
+  let calls = 0;
+  let sleeps = 0;
+
+  const result = await globalThis.EurorackCommon.waitForPatchPublication('missing', {
+    maxAttempts: 3,
+    intervalMs: 10,
+    fetchImpl: async () => {
+      calls += 1;
+      throw new Error('réseau indisponible');
+    },
+    sleep: async () => {
+      sleeps += 1;
+    },
+  });
+
+  assert.equal(result, false);
+  assert.equal(calls, 3);
+  assert.equal(sleeps, 2);
+});

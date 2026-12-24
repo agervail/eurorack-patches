@@ -67,6 +67,28 @@
     global.location.reload();
   }
 
+  async function waitForPatchPublication(id, options) {
+    const settings = options || {};
+    const maxAttempts = settings.maxAttempts === undefined ? 24 : settings.maxAttempts;
+    const intervalMs = settings.intervalMs === undefined ? 5000 : settings.intervalMs;
+    const fetchImpl = settings.fetchImpl || global.fetch.bind(global);
+    const sleep = settings.sleep || function (ms) {
+      return new Promise((resolve) => global.setTimeout(resolve, ms));
+    };
+    const url = 'patches/' + encodeURIComponent(id) + '.json';
+
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      try {
+        const response = await fetchImpl(url, { cache: 'no-store' });
+        if (response.ok) return true;
+      } catch (error) {
+        /* Nouvelle tentative pendant le déploiement de GitHub Pages. */
+      }
+      if (attempt + 1 < maxAttempts) await sleep(intervalMs);
+    }
+    return false;
+  }
+
   async function loadIndex() {
     try {
       const response = await fetch('patches/index.json', { cache: 'no-store' });
@@ -129,6 +151,7 @@
     getMe: getMe,
     loginUrl: loginUrl,
     logout: logout,
+    waitForPatchPublication: waitForPatchPublication,
     loadIndex: loadIndex,
     patchPageUrl: patchPageUrl,
     renderHeader: renderHeader,

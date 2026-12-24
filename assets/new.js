@@ -124,8 +124,20 @@
       if (!response.ok) {
         throw new Error(data.error || 'Erreur ' + response.status + ' lors de la sauvegarde.');
       }
-      saveStatus.textContent = 'Patch sauvegardé ! Redirection…';
-      window.location.href = common.patchPageUrl(data.id);
+      if (!data.id) throw new Error('Identifiant de patch manquant dans la réponse du worker.');
+      saveStatus.textContent = 'Patch sauvegardé ! Publication sur GitHub Pages en cours…';
+      const published = await common.waitForPatchPublication(data.id);
+      if (published) {
+        saveStatus.textContent = 'Patch publié ! Redirection…';
+        window.location.href = common.patchPageUrl(data.id);
+      } else {
+        saveStatus.textContent = 'Patch sauvegardé, mais GitHub Pages met plus de temps que prévu. ';
+        const link = document.createElement('a');
+        link.href = common.patchPageUrl(data.id);
+        link.textContent = 'Ouvrir le patch';
+        saveStatus.appendChild(link);
+        setSaveEnabled(true);
+      }
     } catch (error) {
       saveError.innerHTML =
         '<div class="notice notice-error">' + common.escapeHtml(error.message) + '</div>';
