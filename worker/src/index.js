@@ -379,7 +379,7 @@ async function handleCallback(request, env) {
     status: 302,
     headers: [
       ['Location', oauthData.returnTo],
-      ['Set-Cookie', cookieHeader(SESSION_COOKIE, session, { sameSite: 'None', maxAge: SESSION_DURATION_S })],
+      ['Set-Cookie', cookieHeader(SESSION_COOKIE, session, { sameSite: 'Lax', maxAge: SESSION_DURATION_S })],
       ['Set-Cookie', clearOauth],
     ],
   });
@@ -487,7 +487,7 @@ export default {
 
       if (path === '/auth/logout' && request.method === 'POST') {
         return json(request, env, { ok: true }, 200, {
-          'Set-Cookie': cookieHeader(SESSION_COOKIE, '', { sameSite: 'None', maxAge: 0 }),
+          'Set-Cookie': cookieHeader(SESSION_COOKIE, '', { sameSite: 'Lax', maxAge: 0 }),
         });
       }
 

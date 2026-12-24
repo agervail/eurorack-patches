@@ -1,4 +1,4 @@
-/* Tests Node (node --test tests/) : données des modules, validation des
+/* Tests Node (node --test tests/run-tests.mjs) : données des modules, validation des
  * patches et routes de base du worker. Aucune dépendance externe.
  */
 import test from 'node:test';
@@ -16,8 +16,8 @@ const env = {
   REPO_OWNER: 'agervail',
   REPO_NAME: 'eurorack-patches',
   REPO_BRANCH: 'main',
-  ALLOWED_ORIGIN: 'https://agervail.github.io,http://localhost:8080',
-  SITE_URL: 'https://agervail.github.io/eurorack-patches/',
+  ALLOWED_ORIGIN: 'https://eurorack.astrocdl.com,https://agervail.github.io,http://localhost:8080',
+  SITE_URL: 'https://eurorack.astrocdl.com/',
 };
 
 /* ---------- Données des modules ---------- */
@@ -147,6 +147,19 @@ test('OPTIONS répond avec les en-têtes CORS pour une origine autorisée', asyn
   assert.equal(response.headers.get('Access-Control-Allow-Credentials'), 'true');
 });
 
+test('OPTIONS accepte le domaine astrocdl.com', async () => {
+  const response = await worker.fetch(
+    new Request('https://eurorack-api.astrocdl.com/api/patches', {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://eurorack.astrocdl.com' },
+    }),
+    env
+  );
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'), 'https://eurorack.astrocdl.com');
+  assert.equal(response.headers.get('Access-Control-Allow-Credentials'), 'true');
+});
+
 test('pas de CORS pour une origine non autorisée', async () => {
   const response = await worker.fetch(
     new Request('https://worker.example/api/patches', {
@@ -178,8 +191,8 @@ test('POST /api/patches sans session répond 401', async () => {
 
 test('/auth/login redirige vers GitHub avec un cookie de état', async () => {
   const response = await worker.fetch(
-    new Request('https://worker.example/auth/login?return=' +
-      encodeURIComponent('https://agervail.github.io/eurorack-patches/new.html')),
+    new Request('https://eurorack-api.astrocdl.com/auth/login?return=' +
+      encodeURIComponent('https://eurorack.astrocdl.com/new.html')),
     env
   );
   assert.equal(response.status, 302);
@@ -188,6 +201,11 @@ test('/auth/login redirige vers GitHub avec un cookie de état', async () => {
   assert.match(location, /client_id=test-client-id/);
   assert.match(location, /state=[0-9a-f]{32}/);
   assert.match(location, /scope=public_repo/);
+  const authorizeUrl = new URL(location);
+  assert.equal(
+    authorizeUrl.searchParams.get('redirect_uri'),
+    'https://eurorack-api.astrocdl.com/auth/callback'
+  );
   const cookie = response.headers.get('Set-Cookie');
   assert.match(cookie, /eurorack_oauth=/);
   assert.match(cookie, /HttpOnly/);
@@ -203,6 +221,85 @@ test('/auth/login ignore une URL de retour externe', async () => {
   // redirection vers GitHub a bien lieu et que le cookie est pose.
   assert.ok(response.headers.get('Location').startsWith('https://github.com/login/oauth/authorize?'));
   assert.match(response.headers.get('Set-Cookie'), /eurorack_oauth=/);
+});
+
+test('le callback crée une session SameSite=Lax utilisable sur astrocdl.com', async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    const loginResponse = await worker.fetch(
+      new Request('https://eurorack-api.astrocdl.com/auth/login?return=' +
+        encodeURIComponent('https://eurorack.astrocdl.com/new.html')),
+      env
+    );
+    assert.equal(loginResponse.status, 302);
+    const location = loginResponse.headers.get('Location');
+    assert.ok(location);
+    const authorizeUrl = new URL(location);
+    const state = authorizeUrl.searchParams.get('state');
+    assert.ok(state);
+    const oauthSetCookie = loginResponse.headers.get('Set-Cookie');
+    assert.ok(oauthSetCookie);
+    const oauthCookie = oauthSetCookie.split(';')[0];
+
+    globalThis.fetch = async (input) => {
+      const url = String(input);
+      if (url === 'https://github.com/login/oauth/access_token') {
+        return Response.json({ access_token: 'test-token' });
+      }
+      if (url === 'https://api.github.com/user') {
+        return Response.json({ login: 'agervail', avatar_url: 'https://avatars.example/agervail' });
+      }
+      if (url.includes('/collaborators/agervail/permission')) {
+        return Response.json({ permission: 'admin' });
+      }
+      throw new Error('Appel GitHub inattendu : ' + url);
+    };
+
+    const callbackResponse = await worker.fetch(
+      new Request('https://eurorack-api.astrocdl.com/auth/callback?code=test-code&state=' + state, {
+        headers: { Cookie: oauthCookie },
+      }),
+      env
+    );
+    assert.equal(callbackResponse.status, 302);
+    assert.equal(callbackResponse.headers.get('Location'), 'https://eurorack.astrocdl.com/new.html');
+
+    const setCookies = callbackResponse.headers.getSetCookie();
+    const sessionSetCookie = setCookies.find((cookie) => cookie.startsWith('eurorack_session='));
+    assert.ok(sessionSetCookie);
+    assert.match(sessionSetCookie, /HttpOnly/);
+    assert.match(sessionSetCookie, /Secure/);
+    assert.match(sessionSetCookie, /SameSite=Lax/);
+    assert.doesNotMatch(sessionSetCookie, /SameSite=None/);
+
+    const sessionCookie = sessionSetCookie.split(';')[0];
+    const meResponse = await worker.fetch(
+      new Request('https://eurorack-api.astrocdl.com/api/me', {
+        headers: { Cookie: sessionCookie, Origin: 'https://eurorack.astrocdl.com' },
+      }),
+      env
+    );
+    assert.equal(meResponse.status, 200);
+    assert.equal(meResponse.headers.get('Access-Control-Allow-Origin'), 'https://eurorack.astrocdl.com');
+    const me = await meResponse.json();
+    assert.equal(me.authenticated, true);
+    assert.equal(me.user.login, 'agervail');
+
+    const logoutResponse = await worker.fetch(
+      new Request('https://eurorack-api.astrocdl.com/auth/logout', {
+        method: 'POST',
+        headers: { Cookie: sessionCookie, Origin: 'https://eurorack.astrocdl.com' },
+      }),
+      env
+    );
+    assert.equal(logoutResponse.status, 200);
+    const logoutCookie = logoutResponse.headers.get('Set-Cookie');
+    assert.match(logoutCookie, /eurorack_session=/);
+    assert.match(logoutCookie, /SameSite=Lax/);
+    assert.match(logoutCookie, /Max-Age=0/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test('route inconnue répond 404', async () => {
