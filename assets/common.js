@@ -1,7 +1,6 @@
 /* Helpers partagés : configuration, session GitHub, en-tête, index des patches. */
 (function (global) {
-  let meCache;
-  let meFetched = false;
+  let mePromise = null;
 
   function config() {
     return global.EURORACK_CONFIG || { workerUrl: '', repoUrl: '' };
@@ -36,20 +35,21 @@
     return response;
   }
 
-  async function getMe() {
-    if (meFetched) return meCache;
-    meFetched = true;
-    meCache = null;
-    if (!workerConfigured()) return null;
-    try {
-      const response = await api('/api/me');
-      if (!response.ok) return null;
-      const data = await response.json();
-      meCache = data.authenticated ? data.user : null;
-    } catch (error) {
-      meCache = null;
+  function getMe() {
+    if (!mePromise) {
+      mePromise = (async () => {
+        if (!workerConfigured()) return null;
+        try {
+          const response = await api('/api/me');
+          if (!response.ok) return null;
+          const data = await response.json();
+          return data.authenticated ? data.user : null;
+        } catch (error) {
+          return null;
+        }
+      })();
     }
-    return meCache;
+    return mePromise;
   }
 
   function loginUrl() {
@@ -63,8 +63,7 @@
     } catch (error) {
       /* ignore */
     }
-    meCache = null;
-    meFetched = false;
+    mePromise = null;
     global.location.reload();
   }
 

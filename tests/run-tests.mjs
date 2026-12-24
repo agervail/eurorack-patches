@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import '../assets/modules.js';
+import '../assets/common.js';
 import worker, { validatePatch } from '../worker/src/index.js';
 
 const MODULES = globalThis.EURORACK_MODULES;
@@ -312,4 +313,46 @@ test('le callback OAuth sans cookie répond avec une page d’erreur', async () 
   assert.equal(response.status, 400);
   assert.match(response.headers.get('Content-Type'), /text\/html/);
   assert.match(await response.text(), /expirée/);
+});
+
+test('getMe partage la même requête entre appels simultanés', async (t) => {
+  const originalFetch = globalThis.fetch;
+  const originalConfig = globalThis.EURORACK_CONFIG;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    globalThis.EURORACK_CONFIG = originalConfig;
+  });
+
+  globalThis.EURORACK_CONFIG = {
+    workerUrl: 'https://eurorack-api.astrocdl.com',
+    repoUrl: '',
+  };
+
+  let resolveResponse;
+  let calls = 0;
+  globalThis.fetch = () => {
+    calls += 1;
+    return new Promise((resolve) => {
+      resolveResponse = () => resolve(new Response(
+        JSON.stringify({
+          authenticated: true,
+          user: { login: 'agervail', avatarUrl: 'https://avatars.example/agervail' },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      ));
+    });
+  };
+
+  const first = globalThis.EurorackCommon.getMe();
+  const second = globalThis.EurorackCommon.getMe();
+  assert.equal(calls, 1);
+  resolveResponse();
+
+  const [firstUser, secondUser] = await Promise.all([first, second]);
+  assert.equal(firstUser.login, 'agervail');
+  assert.equal(secondUser.login, 'agervail');
+
+  const thirdUser = await globalThis.EurorackCommon.getMe();
+  assert.equal(thirdUser.login, 'agervail');
+  assert.equal(calls, 1);
 });
