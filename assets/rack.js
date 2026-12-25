@@ -13,6 +13,31 @@
     return -135 + (clamp(value, 0, 100) / 100) * 270;
   }
 
+  function reorderModules(items, instanceId, targetRow, targetInstanceId, before) {
+    const current = items.find((item) => item.instanceId === instanceId);
+    const target = items.find((item) => item.instanceId === targetInstanceId);
+    const row = targetRow === 1 ? 1 : 0;
+    if (!current || current.instanceId === targetInstanceId || (target && target.row !== row)) {
+      return items;
+    }
+    const moved = Object.assign({}, current, { row: row });
+    const remaining = items.filter((item) => item.instanceId !== instanceId);
+    let index;
+    if (target) {
+      index = remaining.indexOf(target) + (before ? 0 : 1);
+    } else {
+      const rowItems = remaining.filter((item) => item.row === row);
+      if (rowItems.length) {
+        index = remaining.indexOf(rowItems[rowItems.length - 1]) + 1;
+      } else {
+        const firstOtherRow = remaining.find((item) => item.row !== row);
+        index = row === 0 && firstOtherRow ? remaining.indexOf(firstOtherRow) : remaining.length;
+      }
+    }
+    remaining.splice(index, 0, moved);
+    return remaining;
+  }
+
   function create(container, options) {
     const opts = Object.assign({ readonly: false, onChange: function () {} }, options || {});
     const modules = global.EURORACK_MODULES;
@@ -23,6 +48,7 @@
     let mouse = null;
     let instanceCounter = 0;
     let connectionCounter = 0;
+    let draggedInstanceId = null;
 
     container.classList.add('rack');
     container.classList.toggle('rack-readonly', opts.readonly);
@@ -361,6 +387,7 @@
       const panel = document.createElement('section');
       panel.className = 'module module-' + def.id;
       panel.dataset.instance = instance.instanceId;
+      panel.dataset.row = instance.row;
       panel.style.setProperty('--hp', def.hp);
 
       const header = document.createElement('header');
@@ -374,6 +401,28 @@
       header.appendChild(meta);
 
       if (!opts.readonly) {
+        const drag = document.createElement('button');
+        drag.type = 'button';
+        drag.className = 'module-drag-handle';
+        drag.draggable = true;
+        drag.title = 'Glisser pour changer la position du module';
+        drag.setAttribute('aria-label', 'Déplacer ' + instanceLabel(instance));
+        drag.textContent = '⠿';
+        drag.addEventListener('dragstart', (event) => {
+          draggedInstanceId = instance.instanceId;
+          panel.classList.add('module-dragging');
+          if (event.dataTransfer) {
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', instance.instanceId);
+          }
+        });
+        drag.addEventListener('dragend', () => {
+          draggedInstanceId = null;
+          panel.classList.remove('module-dragging');
+          clearDropIndicators();
+        });
+        header.insertBefore(drag, title);
+
         const remove = document.createElement('button');
         remove.type = 'button';
         remove.className = 'module-remove';
@@ -381,6 +430,38 @@
         remove.textContent = '×';
         remove.addEventListener('click', () => removeModule(instance.instanceId));
         header.appendChild(remove);
+      }
+
+      const photo = document.createElement('div');
+      photo.className = 'module-photo';
+      const image = document.createElement('img');
+      image.src = def.photo;
+      image.alt = 'Façade de ' + def.brand + ' ' + def.name;
+      image.loading = 'lazy';
+      image.draggable = false;
+      image.addEventListener('load', drawCables);
+      photo.appendChild(image);
+
+      const layoutControls = document.createElement('div');
+      layoutControls.className = 'module-layout-controls';
+      if (!opts.readonly) {
+        const rowItems = state.modules.filter((item) => item.row === instance.row);
+        const position = rowItems.indexOf(instance);
+        [
+          { direction: 'left', label: '←', title: 'Déplacer vers la gauche', disabled: position <= 0 },
+          { direction: 'right', label: '→', title: 'Déplacer vers la droite', disabled: position === rowItems.length - 1 },
+          { direction: 'up', label: '↑', title: 'Déplacer vers la ligne du haut', disabled: instance.row === 0 },
+          { direction: 'down', label: '↓', title: 'Déplacer vers la ligne du bas', disabled: instance.row === 1 },
+        ].forEach((action) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = action.label;
+          button.title = action.title;
+          button.setAttribute('aria-label', action.title + ' : ' + instanceLabel(instance));
+          button.disabled = action.disabled;
+          button.addEventListener('click', () => moveModuleRelative(instance.instanceId, action.direction));
+          layoutControls.appendChild(button);
+        });
       }
 
       const controls = document.createElement('div');
@@ -406,29 +487,124 @@
       io.appendChild(outputs);
 
       panel.appendChild(header);
+      panel.appendChild(photo);
+      if (!opts.readonly) panel.appendChild(layoutControls);
       panel.appendChild(controls);
       panel.appendChild(io);
       return panel;
     }
 
+    function clearDropIndicators() {
+      modulesLayer.querySelectorAll('.rack-drop-before, .rack-drop-after, .rack-drop-active').forEach((el) => {
+        el.classList.remove('rack-drop-before', 'rack-drop-after', 'rack-drop-active');
+      });
+    }
+
+    function dropTarget(event) {
+      const panel = event.target.closest ? event.target.closest('.module') : null;
+      if (!panel) return { instanceId: null, before: false };
+      const rect = panel.getBoundingClientRect();
+      return {
+        instanceId: panel.dataset.instance,
+        before: event.clientX < rect.left + rect.width / 2,
+      };
+    }
+
     function renderModules() {
       modulesLayer.innerHTML = '';
-      state.modules.forEach((instance) => modulesLayer.appendChild(renderModule(instance)));
+      for (let row = 0; row < 2; row += 1) {
+        const rowItems = state.modules.filter((instance) => instance.row === row);
+        const rowElement = document.createElement('section');
+        rowElement.className = 'rack-row';
+        rowElement.dataset.row = row;
+        const tag = document.createElement('div');
+        tag.className = 'rack-row-tag';
+        const hp = rowItems.reduce((total, instance) => total + moduleDefinition(instance).hp, 0);
+        tag.textContent = 'LIGNE ' + (row + 1) + ' · ' + hp + ' HP';
+        const rowModules = document.createElement('div');
+        rowModules.className = 'rack-row-modules';
+        rowItems.forEach((instance) => rowModules.appendChild(renderModule(instance)));
+        if (!rowItems.length) {
+          const empty = document.createElement('div');
+          empty.className = 'rack-row-empty';
+          empty.textContent = opts.readonly ? 'Ligne vide' : 'Dépose un module ici';
+          rowModules.appendChild(empty);
+        }
+        rowElement.appendChild(tag);
+        rowElement.appendChild(rowModules);
+        modulesLayer.appendChild(rowElement);
+
+        if (!opts.readonly) {
+          rowElement.addEventListener('dragover', (event) => {
+            if (!draggedInstanceId) return;
+            event.preventDefault();
+            if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+            clearDropIndicators();
+            const target = dropTarget(event);
+            if (target.instanceId && target.instanceId !== draggedInstanceId) {
+              const panel = rowModules.querySelector('[data-instance="' + target.instanceId + '"]');
+              if (panel) panel.classList.add(target.before ? 'rack-drop-before' : 'rack-drop-after');
+            } else {
+              rowElement.classList.add('rack-drop-active');
+            }
+          });
+          rowElement.addEventListener('drop', (event) => {
+            event.preventDefault();
+            const target = dropTarget(event);
+            const instanceId = draggedInstanceId ||
+              (event.dataTransfer ? event.dataTransfer.getData('text/plain') : '');
+            draggedInstanceId = null;
+            clearDropIndicators();
+            moveModule(instanceId, row, target.instanceId, target.before);
+          });
+        }
+      }
       drawCables();
     }
 
-    function addModule(moduleId) {
+    function moveModule(instanceId, targetRow, targetInstanceId, before) {
+      if (opts.readonly || !instanceId) return;
+      const reordered = reorderModules(state.modules, instanceId, targetRow, targetInstanceId, before);
+      if (reordered === state.modules) return;
+      state.modules = reordered;
+      cancelPending();
+      renderModules();
+      emitChange();
+    }
+
+    function moveModuleRelative(instanceId, direction) {
+      const instance = findInstance(instanceId);
+      if (!instance) return;
+      const rowItems = state.modules.filter((item) => item.row === instance.row);
+      const position = rowItems.indexOf(instance);
+      if (direction === 'left' || direction === 'right') {
+        const target = rowItems[position + (direction === 'left' ? -1 : 1)];
+        if (target) moveModule(instanceId, instance.row, target.instanceId, direction === 'left');
+        return;
+      }
+      const targetRow = instance.row + (direction === 'up' ? -1 : 1);
+      if (targetRow < 0 || targetRow > 1) return;
+      const targetItems = state.modules.filter((item) => item.row === targetRow && item.instanceId !== instanceId);
+      const target = targetItems[Math.min(position, targetItems.length)];
+      moveModule(instanceId, targetRow, target ? target.instanceId : null, true);
+    }
+
+    function addModule(moduleId, row) {
       const def = modules[moduleId];
       if (!def) throw new Error('Module inconnu : ' + moduleId);
       instanceCounter += 1;
+      const targetRow = row === 0 || row === 1
+        ? row
+        : state.modules.filter((item) => item.row === 0).length <= state.modules.filter((item) => item.row === 1).length ? 0 : 1;
       const instance = {
         instanceId: 'm' + instanceCounter,
         moduleId: moduleId,
+        row: targetRow,
         controls: defaultControls(def),
       };
       state.modules.push(instance);
-      modulesLayer.appendChild(renderModule(instance));
-      drawCables();
+      state.modules.sort((a, b) => a.row - b.row);
+      renderModules();
       emitChange();
       return instance.instanceId;
     }
@@ -451,6 +627,7 @@
           instanceId: m.instanceId,
           moduleId: m.moduleId,
           name: moduleDefinition(m).name,
+          row: m.row,
           controls: Object.assign({}, m.controls),
         })),
         connections: state.connections.map((c) => ({
@@ -465,17 +642,21 @@
       state.modules = [];
       state.connections = [];
       cancelPending();
-      (patch.modules || []).forEach((m) => {
+      const patchModules = patch.modules || [];
+      const middle = Math.ceil(patchModules.length / 2);
+      patchModules.forEach((m, index) => {
         const def = modules[m.moduleId];
         if (!def) return;
         instanceCounter += 1;
         const instance = {
           instanceId: m.instanceId || 'm' + instanceCounter,
           moduleId: m.moduleId,
+          row: m.row === 0 || m.row === 1 ? m.row : index < middle ? 0 : 1,
           controls: Object.assign(defaultControls(def), m.controls || {}),
         };
         state.modules.push(instance);
       });
+      state.modules.sort((a, b) => a.row - b.row);
       (patch.connections || []).forEach((c) => {
         const fromOut = state.modules.some((m) => m.instanceId === c.from.module);
         const toIn = state.modules.some((m) => m.instanceId === c.to.module);
@@ -519,6 +700,8 @@
     return {
       addModule: addModule,
       removeModule: removeModule,
+      moveModule: moveModule,
+      moveModuleRelative: moveModuleRelative,
       getPatch: getPatch,
       loadPatch: loadPatch,
       drawCables: drawCables,
@@ -527,5 +710,5 @@
     };
   }
 
-  global.EurorackRack = { create: create };
+  global.EurorackRack = { create: create, reorderModules: reorderModules };
 })(typeof window !== 'undefined' ? window : globalThis);

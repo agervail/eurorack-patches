@@ -240,8 +240,13 @@ export function validatePatch(input) {
         controls[control.id] = value;
       }
     }
+    if (raw.row !== undefined && raw.row !== 0 && raw.row !== 1) {
+      return { error: 'Ligne de rack invalide pour ' + def.name + '.' };
+    }
     instanceIds.add(raw.instanceId);
-    modules.push({ instanceId: raw.instanceId, moduleId: raw.moduleId, name: def.name, controls });
+    const cleanedModule = { instanceId: raw.instanceId, moduleId: raw.moduleId, name: def.name, controls };
+    if (raw.row !== undefined) cleanedModule.row = raw.row;
+    modules.push(cleanedModule);
   }
 
   if (input.connections !== undefined && !Array.isArray(input.connections)) {

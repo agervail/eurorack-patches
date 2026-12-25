@@ -1,10 +1,5 @@
 /* Définition des modules réels du rack.
- * Les contrôles et jacks reprennent les façades Behringer (guides de démarrage rapide) :
- * - BRAINS : oscillateur multi-moteurs (16 HP)
- * - ABACUS : analogue music computer (20 HP)
- * - SKIES : processeur granulaire (18 HP)
- * - SURGES : filtre multimode (8 HP)
- * - 140 : double enveloppe ADSR / LFO (16 HP)
+ * Les contrôles et jacks reprennent les façades des fabricants.
  *
  * Types de contrôles :
  * - "knob"      : potentiomètre continu (0-100)
@@ -19,6 +14,7 @@
       name: 'BRAINS',
       brand: 'Behringer',
       hp: 16,
+      photo: 'assets/modules/brains.jpg',
       category: 'Oscillateur multi-moteurs',
       description:
         '24 modes de synthèse (25e mode : oscilloscope), écran OLED, inspiré du Mutable Instruments Plaits.',
@@ -54,6 +50,7 @@
       name: 'ABACUS',
       brand: 'Behringer',
       hp: 20,
+      photo: 'assets/modules/abacus.jpg',
       category: 'Analogue music computer',
       description:
         'Enveloppes et LFO jusqu’à 25 minutes, rise/fall, cycling, sorties SUM, OR et inversée. Inspiré du Make Noise Maths / Buchla 257 et 281.',
@@ -106,6 +103,7 @@
       name: 'SKIES',
       brand: 'Behringer',
       hp: 18,
+      photo: 'assets/modules/skies.jpg',
       category: 'Processeur granulaire',
       description:
         'Granularisation en temps réel du signal du modular (buffer stéréo ou mono), inspiré du Mutable Instruments Clouds.',
@@ -144,6 +142,7 @@
       name: 'SURGES',
       brand: 'Behringer',
       hp: 8,
+      photo: 'assets/modules/surges.jpg',
       category: 'Filtre multimode',
       description:
         'Filtre « liquid » passe-haut, passe-bande et passe-bas (2 ou 4 pôles), inspiré du Mutable Instruments Ripples. 18 Hz à 18 kHz.',
@@ -173,6 +172,7 @@
       name: '140 DUAL ENVELOPE / LFO',
       brand: 'Behringer',
       hp: 16,
+      photo: 'assets/modules/envelope140.jpg',
       category: 'Double enveloppe ADSR / LFO',
       description:
         'Deux générateurs d’enveloppe ADSR indépendants et un LFO (5 formes d’onde), reproduction du Roland System 100M 140.',
@@ -207,10 +207,179 @@
         { id: 'lfoOutInv', label: 'LFO OUT −' },
       ],
     },
+
+    sampleHold1036: {
+      id: 'sampleHold1036',
+      name: '1036 SAMPLE & HOLD',
+      brand: 'Behringer',
+      hp: 16,
+      photo: 'assets/modules/sampleHold1036.jpg',
+      category: 'Double sample & hold / tensions aléatoires',
+      description:
+        'Deux sample & hold analogiques, deux générateurs de tensions aléatoires et deux horloges contrôlables en tension, reproduction de l’ARP 2500.',
+      controls: [
+        { id: 'clockAFreq', label: 'CLOCK A FREQ', type: 'knob', default: 50 },
+        { id: 'clockARange', label: 'CLOCK A RANGE', type: 'select', options: ['× 1/10', '× 10'], default: 0 },
+        { id: 'sampleA', label: 'SAMPLE A', type: 'momentary' },
+        { id: 'clockAEnabled', label: 'CLOCK A ON/OFF', type: 'toggle', default: false },
+        { id: 'sampleAMode', label: 'SAMPLE A TRIG/GATE', type: 'select', options: ['TRIG', 'GATE'], default: 0 },
+        { id: 'intRandomA', label: 'A INT RANDOM SIG', type: 'knob', default: 50 },
+        { id: 'extSigA', label: 'A EXT SIG', type: 'knob', default: 100 },
+        { id: 'clockAFm', label: 'A CLOCK FREQ MOD', type: 'knob', default: 0 },
+        { id: 'clockBFreq', label: 'CLOCK B FREQ', type: 'knob', default: 50 },
+        { id: 'clockBRange', label: 'CLOCK B RANGE', type: 'select', options: ['× 1/10', '× 10'], default: 0 },
+        { id: 'sampleB', label: 'SAMPLE B', type: 'momentary' },
+        { id: 'clockBEnabled', label: 'CLOCK B ON/OFF', type: 'toggle', default: false },
+        { id: 'sampleBMode', label: 'SAMPLE B TRIG/GATE', type: 'select', options: ['TRIG', 'GATE'], default: 0 },
+        { id: 'intRandomB', label: 'B INT RANDOM SIG', type: 'knob', default: 50 },
+        { id: 'extSigB', label: 'B EXT SIG', type: 'knob', default: 100 },
+        { id: 'clockBFm', label: 'B CLOCK FREQ MOD', type: 'knob', default: 0 },
+      ],
+      inputs: [
+        { id: 'extInA', label: 'A EXT IN' },
+        { id: 'sampleInA', label: 'A SAMPLE' },
+        { id: 'fmInA', label: 'A FM IN' },
+        { id: 'extInB', label: 'B EXT IN' },
+        { id: 'sampleInB', label: 'B SAMPLE' },
+        { id: 'fmInB', label: 'B FM IN' },
+      ],
+      outputs: [
+        { id: 'outA', label: 'A OUT' },
+        { id: 'outB', label: 'B OUT' },
+      ],
+    },
+
+    mixer305: {
+      id: 'mixer305',
+      name: '305 EQ / MIXER / OUTPUT',
+      brand: 'Behringer',
+      hp: 24,
+      photo: 'assets/modules/mixer305.jpg',
+      category: 'Égaliseur paramétrique, mixeur et sortie',
+      description:
+        'Égaliseur paramétrique 4 bandes, mixeur stéréo 4 canaux, oscillateur de référence et sortie casque, reproduction du Roland System 100M 305.',
+      controls: [
+        { id: 'eq1Level', label: 'EQ 1 LEVEL', type: 'knob', default: 50 },
+        { id: 'eq1Bandwidth', label: 'EQ 1 BANDWIDTH', type: 'knob', default: 50 },
+        { id: 'eq1Frequency', label: 'EQ 1 FREQUENCY', type: 'knob', default: 50 },
+        { id: 'eq2Level', label: 'EQ 2 LEVEL', type: 'knob', default: 50 },
+        { id: 'eq2Bandwidth', label: 'EQ 2 BANDWIDTH', type: 'knob', default: 50 },
+        { id: 'eq2Frequency', label: 'EQ 2 FREQUENCY', type: 'knob', default: 50 },
+        { id: 'eq3Level', label: 'EQ 3 LEVEL', type: 'knob', default: 50 },
+        { id: 'eq3Bandwidth', label: 'EQ 3 BANDWIDTH', type: 'knob', default: 50 },
+        { id: 'eq3Frequency', label: 'EQ 3 FREQUENCY', type: 'knob', default: 50 },
+        { id: 'eq4Level', label: 'EQ 4 LEVEL', type: 'knob', default: 50 },
+        { id: 'eq4Bandwidth', label: 'EQ 4 BANDWIDTH', type: 'knob', default: 50 },
+        { id: 'eq4Frequency', label: 'EQ 4 FREQUENCY', type: 'knob', default: 50 },
+        { id: 'eqBypass', label: 'EQ / BYP', type: 'select', options: ['EQ', 'BYP'], default: 0 },
+        { id: 'mix1Volume', label: 'MIX 1 VOLUME', type: 'knob', default: 70 },
+        { id: 'mix2Volume', label: 'MIX 2 VOLUME', type: 'knob', default: 70 },
+        { id: 'mix3Volume', label: 'MIX 3 VOLUME', type: 'knob', default: 70 },
+        { id: 'mix4Volume', label: 'MIX 4 VOLUME', type: 'knob', default: 70 },
+        { id: 'mix1Pan', label: 'MIX 1 PANPOT', type: 'knob', default: 50 },
+        { id: 'mix2Pan', label: 'MIX 2 PANPOT', type: 'knob', default: 50 },
+        { id: 'mix3Pan', label: 'MIX 3 PANPOT', type: 'knob', default: 50 },
+        { id: 'mix4Pan', label: 'MIX 4 PANPOT', type: 'knob', default: 50 },
+        { id: 'oscMixLevel', label: 'OSC MIX LEVEL', type: 'knob', default: 0 },
+        { id: 'oscFreq', label: 'STANDARD OSC FREQ', type: 'select', options: ['OFF', '220 Hz', '440 Hz', '880 Hz'], default: 0 },
+        { id: 'masterVolume', label: 'MASTER VOLUME', type: 'knob', default: 70 },
+        { id: 'phonesLevel', label: 'PHONES LEVEL', type: 'knob', default: 50 },
+      ],
+      inputs: [
+        { id: 'eqIn', label: 'EQ IN' },
+        { id: 'mix1In', label: 'MIXER INPUT 1' },
+        { id: 'mix2In', label: 'MIXER INPUT 2' },
+        { id: 'mix3In', label: 'MIXER INPUT 3' },
+        { id: 'mix4In', label: 'MIXER INPUT 4' },
+      ],
+      outputs: [
+        { id: 'eqOut1', label: 'EQ OUT 1' },
+        { id: 'eqOut2', label: 'EQ OUT 2' },
+        { id: 'masterL', label: 'L / MONO OUT' },
+        { id: 'masterR', label: 'R OUT' },
+        { id: 'phones', label: 'PHONES' },
+      ],
+    },
+
+    fourPlay: {
+      id: 'fourPlay',
+      name: 'FOUR PLAY',
+      brand: 'Behringer',
+      hp: 12,
+      photo: 'assets/modules/fourPlay.jpg',
+      category: 'Quadruple VCA et mixeur',
+      description:
+        'Quatre VCA à faible bruit avec niveau, atténuateur CV, boost et courbe linéaire/exponentielle ; les sorties non câblées se mélangent en cascade.',
+      controls: [
+        { id: 'cv1Level', label: 'CV 1 ATTENUATOR', type: 'knob', default: 100 },
+        { id: 'boost1', label: 'BOOST 1', type: 'toggle', default: false },
+        { id: 'curve1', label: 'CURVE 1', type: 'knob', default: 100 },
+        { id: 'level1', label: 'LEVEL 1', type: 'knob', default: 50 },
+        { id: 'cv2Level', label: 'CV 2 ATTENUATOR', type: 'knob', default: 100 },
+        { id: 'boost2', label: 'BOOST 2', type: 'toggle', default: false },
+        { id: 'curve2', label: 'CURVE 2', type: 'knob', default: 100 },
+        { id: 'level2', label: 'LEVEL 2', type: 'knob', default: 50 },
+        { id: 'cv3Level', label: 'CV 3 ATTENUATOR', type: 'knob', default: 100 },
+        { id: 'boost3', label: 'BOOST 3', type: 'toggle', default: false },
+        { id: 'curve3', label: 'CURVE 3', type: 'knob', default: 100 },
+        { id: 'level3', label: 'LEVEL 3', type: 'knob', default: 50 },
+        { id: 'cv4Level', label: 'CV 4 ATTENUATOR', type: 'knob', default: 100 },
+        { id: 'boost4', label: 'BOOST 4', type: 'toggle', default: false },
+        { id: 'curve4', label: 'CURVE 4', type: 'knob', default: 100 },
+        { id: 'level4', label: 'LEVEL 4', type: 'knob', default: 50 },
+      ],
+      inputs: [
+        { id: 'cv1In', label: 'CV IN 1' },
+        { id: 'cv2In', label: 'CV IN 2' },
+        { id: 'cv3In', label: 'CV IN 3' },
+        { id: 'cv4In', label: 'CV IN 4' },
+        { id: 'in1', label: 'IN 1' },
+        { id: 'in2', label: 'IN 2' },
+        { id: 'in3', label: 'IN 3' },
+        { id: 'in4', label: 'IN 4' },
+      ],
+      outputs: [
+        { id: 'out1', label: 'OUT 1' },
+        { id: 'out2', label: 'OUT 2' },
+        { id: 'out3', label: 'OUT 3' },
+        { id: 'out4Mix', label: '4 / MIX OUT' },
+      ],
+    },
+
+    picoDsp: {
+      id: 'picoDsp',
+      name: 'PICO DSP',
+      brand: 'Erica Synths',
+      hp: 3,
+      photo: 'assets/modules/picoDsp.png',
+      category: 'Multi-effets stéréo numérique',
+      description:
+        'Huit effets stéréo (delays, granulaire, reverbes, Leslie et overdrive/bitcrush), deux paramètres par effet, contrôle CV et réglage dry/wet.',
+      controls: [
+        { id: 'effect', label: 'EFFECT', type: 'select', options: ['Mono delay', 'Pitch shift delay', 'Stereo delay', 'Granular delay', 'Reverb', 'Saturated reverb', 'Leslie speaker', 'Overdrive / Bitcrush'], default: 0 },
+        { id: 'parameter1', label: 'PARAMETER 1', type: 'knob', default: 50 },
+        { id: 'parameter2', label: 'PARAMETER 2', type: 'knob', default: 50 },
+        { id: 'dryWet', label: 'DRY / WET', type: 'knob', default: 50 },
+      ],
+      inputs: [
+        { id: 'parameter1Cv', label: 'PARAMETER 1 CV' },
+        { id: 'audioIn', label: 'AUDIO IN' },
+      ],
+      outputs: [
+        { id: 'outL', label: 'OUT L' },
+        { id: 'outR', label: 'OUT R' },
+      ],
+    },
   };
+
+  const DEFAULT_LAYOUT = [
+    ['brains', 'sampleHold1036', 'envelope140', 'surges', 'skies'],
+    ['abacus', 'mixer305', 'fourPlay', 'picoDsp'],
+  ];
 
   const CABLE_COLORS = ['#e6194b', '#3cb44b', '#4363d8', '#f58231', '#911eb4', '#42d4f4', '#f032e6', '#bfef45', '#fabed4', '#469990'];
 
   global.EURORACK_MODULES = MODULES;
+  global.EURORACK_DEFAULT_LAYOUT = DEFAULT_LAYOUT;
   global.EURORACK_CABLE_COLORS = CABLE_COLORS;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -20,19 +20,33 @@
     },
   });
 
+  let defaultInstanceCounter = 0;
+  const defaultModules = window.EURORACK_DEFAULT_LAYOUT.flatMap((row, rowIndex) =>
+    row.map((moduleId) => ({
+      instanceId: 'm' + (defaultInstanceCounter += 1),
+      moduleId: moduleId,
+      row: rowIndex,
+      controls: {},
+    }))
+  );
+  rack.loadPatch({ modules: defaultModules, connections: [] });
+
   /* Palette des modules réels */
   const palette = document.getElementById('palette');
-  Object.values(MODULES).forEach((def) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'palette-button';
-    button.innerHTML =
-      '＋ ' + common.escapeHtml(def.name) +
-      '<small>' + common.escapeHtml(def.category) + ' · ' + def.hp + ' HP</small>';
-    button.title = def.description;
-    button.addEventListener('click', () => rack.addModule(def.id));
-    palette.appendChild(button);
-  });
+  const moduleOrder = window.EURORACK_DEFAULT_LAYOUT.flat();
+  Object.values(MODULES)
+    .sort((a, b) => moduleOrder.indexOf(a.id) - moduleOrder.indexOf(b.id))
+    .forEach((def) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'palette-button';
+      button.innerHTML =
+        '＋ ' + common.escapeHtml(def.name) +
+        '<small>' + common.escapeHtml(def.category) + ' · ' + def.hp + ' HP</small>';
+      button.title = def.description;
+      button.addEventListener('click', () => rack.addModule(def.id));
+      palette.appendChild(button);
+    });
 
   /* Contrôle d'authentification */
   function setSaveEnabled(enabled, reason) {

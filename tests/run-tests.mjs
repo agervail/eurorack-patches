@@ -3,8 +3,10 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 
 import '../assets/modules.js';
+import '../assets/rack.js';
 import '../assets/common.js';
 import worker, { validatePatch } from '../worker/src/index.js';
 
@@ -23,8 +25,25 @@ const env = {
 
 /* ---------- Données des modules ---------- */
 
-test('les 5 modules réels sont définis', () => {
-  assert.deepEqual(Object.keys(MODULES).sort(), ['abacus', 'brains', 'envelope140', 'skies', 'surges']);
+test('les 9 modules réels sont définis', () => {
+  assert.deepEqual(
+    Object.keys(MODULES).sort(),
+    ['abacus', 'brains', 'envelope140', 'fourPlay', 'mixer305', 'picoDsp', 'sampleHold1036', 'skies', 'surges']
+  );
+});
+
+test('le rack par défaut suit les deux lignes demandées', () => {
+  assert.deepEqual(globalThis.EURORACK_DEFAULT_LAYOUT, [
+    ['brains', 'sampleHold1036', 'envelope140', 'surges', 'skies'],
+    ['abacus', 'mixer305', 'fourPlay', 'picoDsp'],
+  ]);
+});
+
+test('chaque module possède sa photo locale', () => {
+  for (const def of Object.values(MODULES)) {
+    assert.ok(def.photo, def.id);
+    assert.ok(existsSync(new URL('../' + def.photo, import.meta.url)), def.photo);
+  }
 });
 
 test('chaque module a des identifiants de contrôles et de jacks uniques et valides', () => {
@@ -47,6 +66,47 @@ test('chaque module a des identifiants de contrôles et de jacks uniques et vali
   }
 });
 
+test('un module peut être déplacé vers une autre ligne sans muter le rack initial', () => {
+  const layout = [
+    { instanceId: 'm1', row: 0 },
+    { instanceId: 'm2', row: 0 },
+    { instanceId: 'm3', row: 1 },
+    { instanceId: 'm4', row: 1 },
+  ];
+  const result = globalThis.EurorackRack.reorderModules(layout, 'm1', 1, 'm3', false);
+  assert.deepEqual(result.map((module) => module.instanceId), ['m2', 'm3', 'm1', 'm4']);
+  assert.equal(result.find((module) => module.instanceId === 'm1').row, 1);
+  assert.equal(layout.find((module) => module.instanceId === 'm1').row, 0);
+});
+
+test('un module peut être réordonné dans sa ligne ou déplacé vers une ligne vide', () => {
+  const layout = [
+    { instanceId: 'm1', row: 0 },
+    { instanceId: 'm2', row: 0 },
+    { instanceId: 'm3', row: 1 },
+  ];
+  const reordered = globalThis.EurorackRack.reorderModules(layout, 'm2', 0, 'm1', true);
+  assert.deepEqual(reordered.map((module) => module.instanceId), ['m2', 'm1', 'm3']);
+  const moved = globalThis.EurorackRack.reorderModules(layout, 'm1', 1, null, true);
+  assert.deepEqual(moved.map((module) => module.instanceId), ['m2', 'm3', 'm1']);
+  assert.equal(moved.find((module) => module.instanceId === 'm1').row, 1);
+  const emptyTarget = globalThis.EurorackRack.reorderModules(
+    [{ instanceId: 'm1', row: 1 }, { instanceId: 'm2', row: 1 }],
+    'm1',
+    0,
+    null,
+    true
+  );
+  assert.deepEqual(emptyTarget.map((module) => module.instanceId), ['m1', 'm2']);
+  assert.equal(emptyTarget[0].row, 0);
+});
+
+test('un déplacement vers un module d’une autre ligne est ignoré', () => {
+  const layout = [{ instanceId: 'm1', row: 0 }, { instanceId: 'm2', row: 1 }];
+  const result = globalThis.EurorackRack.reorderModules(layout, 'm1', 0, 'm2', true);
+  assert.equal(result, layout);
+});
+
 /* ---------- validatePatch ---------- */
 
 function validPatch() {
@@ -54,8 +114,8 @@ function validPatch() {
     name: 'Mon patch',
     description: 'Une description',
     modules: [
-      { instanceId: 'm1', moduleId: 'brains', controls: { freq: 42, bank: 1 } },
-      { instanceId: 'm2', moduleId: 'skies', controls: { freeze: true, position: 10 } },
+      { instanceId: 'm1', moduleId: 'brains', row: 0, controls: { freq: 42, bank: 1 } },
+      { instanceId: 'm2', moduleId: 'skies', row: 1, controls: { freeze: true, position: 10 } },
     ],
     connections: [{ from: { module: 'm1', jack: 'out1' }, to: { module: 'm2', jack: 'inL' }, color: '#e6194b' }],
   };
@@ -67,6 +127,8 @@ test('un patch valide est accepté et nettoyé', () => {
   assert.equal(result.value.name, 'Mon patch');
   assert.equal(result.value.modules.length, 2);
   assert.equal(result.value.modules[0].name, 'BRAINS');
+  assert.equal(result.value.modules[0].row, 0);
+  assert.equal(result.value.modules[1].row, 1);
   assert.equal(result.value.connections[0].color, '#e6194b');
 });
 
@@ -89,6 +151,12 @@ test('un module inconnu est rejeté', () => {
   const patch = validPatch();
   patch.modules[0].moduleId = 'module-imaginaire';
   assert.match(validatePatch(patch).error, /Module inconnu/);
+});
+
+test('une ligne de rack invalide est rejetée', () => {
+  const patch = validPatch();
+  patch.modules[0].row = 2;
+  assert.match(validatePatch(patch).error, /Ligne de rack invalide/);
 });
 
 test('un potentiomètre hors plage est rejeté', () => {
