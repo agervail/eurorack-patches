@@ -68,6 +68,15 @@
       return modules[instance.moduleId];
     }
 
+    function positionOverlay(el, def, item, kind) {
+      const defaults = def.overlayDefaults || { knob: 14, jack: 10, button: 10, slider: 7 };
+      const size = item.size || defaults[kind] || defaults.knob;
+      el.style.left = item.x + '%';
+      el.style.top = item.y + '%';
+      el.style.setProperty('--overlay-size', size + 'cqw');
+      if (kind === 'slider') el.style.setProperty('--overlay-height', size * 4 + 'cqw');
+    }
+
     function instanceLabel(instance) {
       const sameType = state.modules.filter((m) => m.moduleId === instance.moduleId);
       const index = sameType.indexOf(instance) + 1;
@@ -231,12 +240,8 @@
       indicator.className = 'knob-indicator';
       dial.appendChild(indicator);
 
-      const label = document.createElement('div');
-      label.className = 'control-label';
-      label.textContent = control.label;
-
       const value = document.createElement('div');
-      value.className = 'knob-value';
+      value.className = 'overlay-value';
 
       function current() {
         return instance.controls[control.id];
@@ -246,12 +251,21 @@
         dial.style.transform = 'rotate(' + knobAngle(current()) + 'deg)';
         value.textContent = current() + '%';
         dial.title = control.label + ' : ' + current() + '%';
+        dial.setAttribute('aria-valuenow', String(current()));
+        dial.setAttribute('aria-valuetext', current() + '%');
       }
+
+      dial.setAttribute('role', 'slider');
+      dial.setAttribute('aria-label', control.label);
+      dial.setAttribute('aria-valuemin', '0');
+      dial.setAttribute('aria-valuemax', '100');
+      if (!opts.readonly) dial.tabIndex = 0;
 
       if (!opts.readonly) {
         dial.classList.add('knob-editable');
         dial.addEventListener('pointerdown', (event) => {
           event.preventDefault();
+          wrapper.classList.add('control-active');
           dial.setPointerCapture(event.pointerId);
           const startY = event.clientY;
           const startValue = current();
@@ -261,22 +275,109 @@
             refresh();
           }
           function onUp() {
+            wrapper.classList.remove('control-active');
             dial.removeEventListener('pointermove', onMove);
             dial.removeEventListener('pointerup', onUp);
+            dial.removeEventListener('pointercancel', onUp);
             emitChange();
           }
           dial.addEventListener('pointermove', onMove);
           dial.addEventListener('pointerup', onUp);
+          dial.addEventListener('pointercancel', onUp);
         });
         dial.addEventListener('dblclick', () => {
           instance.controls[control.id] = control.default !== undefined ? control.default : 50;
           refresh();
           emitChange();
         });
+        dial.addEventListener('keydown', (event) => {
+          if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+          event.preventDefault();
+          const currentValue = current();
+          const next = event.key === 'Home' ? 0 : event.key === 'End' ? 100 :
+            clamp(currentValue + (event.key === 'ArrowUp' || event.key === 'ArrowRight' ? 1 : -1), 0, 100);
+          instance.controls[control.id] = next;
+          refresh();
+          emitChange();
+        });
       }
 
       wrapper.appendChild(dial);
-      wrapper.appendChild(label);
+      wrapper.appendChild(value);
+      refresh();
+      return wrapper;
+    }
+
+    function buildSlider(instance, control) {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'control control-slider';
+      const track = document.createElement('div');
+      track.className = 'slider-track';
+      const handle = document.createElement('div');
+      handle.className = 'slider-handle';
+      track.appendChild(handle);
+      const value = document.createElement('div');
+      value.className = 'overlay-value';
+
+      function current() {
+        return instance.controls[control.id];
+      }
+
+      function refresh() {
+        handle.style.top = 100 - current() + '%';
+        value.textContent = current() + '%';
+        track.title = control.label + ' : ' + current() + '%';
+        track.setAttribute('aria-valuenow', String(current()));
+        track.setAttribute('aria-valuetext', current() + '%');
+      }
+
+      track.setAttribute('role', 'slider');
+      track.setAttribute('aria-label', control.label);
+      track.setAttribute('aria-valuemin', '0');
+      track.setAttribute('aria-valuemax', '100');
+      if (!opts.readonly) track.tabIndex = 0;
+
+      if (!opts.readonly) {
+        track.classList.add('slider-editable');
+        track.addEventListener('pointerdown', (event) => {
+          event.preventDefault();
+          wrapper.classList.add('control-active');
+          track.setPointerCapture(event.pointerId);
+          const startY = event.clientY;
+          const startValue = current();
+          function onMove(moveEvent) {
+            instance.controls[control.id] = clamp(Math.round(startValue + (startY - moveEvent.clientY) * 0.6), 0, 100);
+            refresh();
+          }
+          function onUp() {
+            wrapper.classList.remove('control-active');
+            track.removeEventListener('pointermove', onMove);
+            track.removeEventListener('pointerup', onUp);
+            track.removeEventListener('pointercancel', onUp);
+            emitChange();
+          }
+          track.addEventListener('pointermove', onMove);
+          track.addEventListener('pointerup', onUp);
+          track.addEventListener('pointercancel', onUp);
+        });
+        track.addEventListener('dblclick', () => {
+          instance.controls[control.id] = control.default !== undefined ? control.default : 50;
+          refresh();
+          emitChange();
+        });
+        track.addEventListener('keydown', (event) => {
+          if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+          event.preventDefault();
+          const currentValue = current();
+          const next = event.key === 'Home' ? 0 : event.key === 'End' ? 100 :
+            clamp(currentValue + (event.key === 'ArrowUp' || event.key === 'ArrowRight' ? 1 : -1), 0, 100);
+          instance.controls[control.id] = next;
+          refresh();
+          emitChange();
+        });
+      }
+
+      wrapper.appendChild(track);
       wrapper.appendChild(value);
       refresh();
       return wrapper;
@@ -288,14 +389,13 @@
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'toggle-button';
-      const label = document.createElement('div');
-      label.className = 'control-label';
-      label.textContent = control.label;
+      button.setAttribute('aria-label', control.label);
 
       function refresh() {
         const on = Boolean(instance.controls[control.id]);
         button.classList.toggle('toggle-on', on);
-        button.textContent = on ? 'ON' : 'OFF';
+        button.dataset.value = on ? 'ON' : 'OFF';
+        button.title = control.label + ' : ' + button.dataset.value;
         button.setAttribute('aria-pressed', String(on));
       }
 
@@ -309,7 +409,6 @@
         button.disabled = true;
       }
       wrapper.appendChild(button);
-      wrapper.appendChild(label);
       refresh();
       return wrapper;
     }
@@ -320,12 +419,11 @@
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'select-button';
-      const label = document.createElement('div');
-      label.className = 'control-label';
-      label.textContent = control.label;
+      button.setAttribute('aria-label', control.label);
 
       function refresh() {
-        button.textContent = control.options[instance.controls[control.id] || 0];
+        button.dataset.value = control.options[instance.controls[control.id] || 0];
+        button.title = control.label + ' : ' + button.dataset.value;
       }
 
       if (!opts.readonly) {
@@ -339,7 +437,6 @@
         button.disabled = true;
       }
       wrapper.appendChild(button);
-      wrapper.appendChild(label);
       refresh();
       return wrapper;
     }
@@ -350,9 +447,9 @@
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'momentary-button';
-      button.textContent = control.label;
       button.disabled = true;
-      button.title = 'Bouton poussoir sur le module réel (non mémorisé dans le patch)';
+      button.setAttribute('aria-label', control.label);
+      button.title = control.label + ' — bouton poussoir sur le module réel (non mémorisé dans le patch)';
       wrapper.appendChild(button);
       return wrapper;
     }
@@ -364,18 +461,22 @@
       el.dataset.jack = jack.id;
       el.dataset.direction = direction;
       el.title = instanceLabel(instance) + ' — ' + jack.label;
+      el.setAttribute('aria-label', el.title);
 
       const hole = document.createElement('span');
       hole.className = 'jack-hole';
-      const label = document.createElement('span');
-      label.className = 'jack-label';
-      label.textContent = jack.label;
       el.appendChild(hole);
-      el.appendChild(label);
 
       if (!opts.readonly) {
         el.classList.add('jack-editable');
+        el.setAttribute('role', 'button');
+        el.tabIndex = 0;
         el.addEventListener('click', handleJackClick);
+        el.addEventListener('keydown', (event) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+          handleJackClick({ currentTarget: el });
+        });
       }
       return el;
     }
@@ -434,6 +535,7 @@
 
       const photo = document.createElement('div');
       photo.className = 'module-photo';
+      photo.style.setProperty('--photo-ratio', def.photoRatio);
       const image = document.createElement('img');
       image.src = def.photo;
       image.alt = 'Façade de ' + def.brand + ' ' + def.name;
@@ -464,33 +566,33 @@
         });
       }
 
-      const controls = document.createElement('div');
-      controls.className = 'module-controls';
       def.controls.forEach((control) => {
+        const type = control.overlayType || control.type;
         let el;
-        if (control.type === 'knob') el = buildKnob(instance, control);
-        else if (control.type === 'toggle') el = buildToggle(instance, control);
-        else if (control.type === 'select') el = buildSelect(instance, control);
+        if (type === 'knob') el = buildKnob(instance, control);
+        else if (type === 'slider') el = buildSlider(instance, control);
+        else if (type === 'toggle') el = buildToggle(instance, control);
+        else if (type === 'select') el = buildSelect(instance, control);
         else el = buildMomentary(control);
-        controls.appendChild(el);
+        const kind = type === 'slider' ? 'slider' : type === 'knob' ? 'knob' : 'button';
+        positionOverlay(el, def, control, kind);
+        photo.appendChild(el);
       });
 
-      const io = document.createElement('div');
-      io.className = 'module-io';
-      const inputs = document.createElement('div');
-      inputs.className = 'jacks jacks-inputs';
-      const outputs = document.createElement('div');
-      outputs.className = 'jacks jacks-outputs';
-      def.inputs.forEach((jack) => inputs.appendChild(buildJack(instance, jack, 'in')));
-      def.outputs.forEach((jack) => outputs.appendChild(buildJack(instance, jack, 'out')));
-      io.appendChild(inputs);
-      io.appendChild(outputs);
+      def.inputs.forEach((jack) => {
+        const el = buildJack(instance, jack, 'in');
+        positionOverlay(el, def, jack, 'jack');
+        photo.appendChild(el);
+      });
+      def.outputs.forEach((jack) => {
+        const el = buildJack(instance, jack, 'out');
+        positionOverlay(el, def, jack, 'jack');
+        photo.appendChild(el);
+      });
 
+      if (!opts.readonly) header.appendChild(layoutControls);
       panel.appendChild(header);
       panel.appendChild(photo);
-      if (!opts.readonly) panel.appendChild(layoutControls);
-      panel.appendChild(controls);
-      panel.appendChild(io);
       return panel;
     }
 
