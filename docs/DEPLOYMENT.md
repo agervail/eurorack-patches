@@ -69,6 +69,57 @@ custom_domain = true
 Le déploiement crée le Custom Domain **https://eurorack-api.astrocdl.com**, son record DNS et son
 certificat. L'ancienne origine GitHub Pages reste dans `ALLOWED_ORIGIN` pendant la migration.
 
+### Déploiement continu avec GitHub Actions
+
+Le workflow [`.github/workflows/worker.yml`](../.github/workflows/worker.yml) exécute les tests sur
+chaque PR. Sur `main`, il déploie le worker après la réussite des tests lorsque `worker/`,
+`assets/modules.js`, `tests/` ou le workflow change. Les commits qui ajoutent seulement des patches
+dans `patches/` ne provoquent donc pas de déploiement. Un déclenchement manuel reste possible depuis
+l'onglet **Actions**.
+
+#### 1. Créer le token Cloudflare
+
+1. Dans le [dashboard Cloudflare](https://dash.cloudflare.com/), ouvre le menu de ton profil puis
+   **Settings → Account settings → Access management → Account API tokens**.
+2. Clique sur **Create token**. Dans **Permission policies**, ouvre le menu **Custom** et choisis
+   **Edit Cloudflare Workers**, comme dans la
+   [documentation officielle](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/).
+3. Nomme le token `github-actions-eurorack-patches`.
+4. Limite ses ressources au compte Cloudflare qui héberge le worker et à la zone `astrocdl.com`, qui
+   porte le Custom Domain API. Ne laisse pas le token accessible à tous les comptes ou toutes les zones.
+5. Vérifie le résumé, crée le token puis copie sa valeur immédiatement : elle n'est affichée qu'une
+   seule fois. Ne la colle ni dans le repo, ni dans une issue ou une conversation.
+
+Le modèle proposé par Cloudflare couvre le déploiement et les routes. Si tu crées les règles toi-même,
+il faut au minimum le rôle **Editor** sur le worker existant et **Zone → Workers Routes → Write** sur
+`astrocdl.com`, car `wrangler.toml` déclare le Custom Domain.
+
+#### 2. Récupérer l'Account ID
+
+Dans le dashboard Cloudflare, ouvre **Workers & Pages**, repère la section **Account Details** puis
+clique sur le bouton de copie à côté d'**Account ID**. Tu peux aussi ouvrir la recherche avec
+`Ctrl+K` ou `Cmd+K` et chercher `Copy account ID`. Voir
+[Find account and zone IDs](https://developers.cloudflare.com/fundamentals/account/find-account-and-zone-ids/).
+
+#### 3. Créer les secrets dans GitHub
+
+1. Ouvre le dépôt sur GitHub, puis **Settings → Secrets and variables → Actions**.
+2. Dans l'onglet **Secrets**, clique sur **New repository secret**.
+3. Crée une première entrée nommée exactement `CLOUDFLARE_API_TOKEN` et colle le token comme valeur.
+4. Crée une seconde entrée nommée exactement `CLOUDFLARE_ACCOUNT_ID` avec l'Account ID comme valeur.
+
+Voir aussi [Using secrets in GitHub Actions](https://docs.github.com/en/actions/security-guides/encrypted-secrets).
+Elles sont chiffrées côté GitHub et ne sont écrites ni dans le workflow ni dans le repo. Les secrets
+OAuth déjà enregistrés dans Cloudflare (`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` et `SESSION_SECRET`) sont
+conservés lors des déploiements : il ne faut pas les copier dans GitHub.
+
+#### 4. Déployer
+
+Ajoute les deux secrets **avant de merger la PR du workflow**. Le merge dans `main` déclenchera les
+tests puis le déploiement. Tu peux aussi ouvrir **Actions → Worker CI/CD → Run workflow** en
+sélectionnant `main`. En cas d'erreur d'authentification ou de permission, consulte le journal du job
+**Deploy production** ; aucun déploiement n'a lieu si les tests échouent.
+
 ## 4. Connecter le front au worker
 
 Dans [`assets/config.js`](../assets/config.js) :
