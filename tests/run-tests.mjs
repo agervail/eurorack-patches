@@ -3,9 +3,10 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 import '../assets/modules.js';
+import '../assets/photo-layout.js';
 import '../assets/rack.js';
 import '../assets/common.js';
 import worker, { validatePatch } from '../worker/src/index.js';
@@ -43,6 +44,31 @@ test('chaque module possède sa photo locale', () => {
   for (const def of Object.values(MODULES)) {
     assert.ok(def.photo, def.id);
     assert.ok(existsSync(new URL('../' + def.photo, import.meta.url)), def.photo);
+  }
+});
+
+test('chaque contrôle et jack a une position calibrée dans sa photo', () => {
+  for (const def of Object.values(MODULES)) {
+    assert.ok(def.photoRatio > 0, def.id);
+    const items = [...def.controls, ...def.inputs, ...def.outputs];
+    const positions = new Set();
+    for (const item of items) {
+      assert.ok(Number.isFinite(item.x) && item.x >= 0 && item.x <= 100, def.id + '/' + item.id + '/x');
+      assert.ok(Number.isFinite(item.y) && item.y >= 0 && item.y <= 100, def.id + '/' + item.id + '/y');
+      assert.ok(item.size === undefined || (item.size > 0 && item.size <= 60), def.id + '/' + item.id + '/size');
+      assert.ok(!item.overlayType || ['knob', 'slider', 'toggle', 'select', 'momentary'].includes(item.overlayType));
+      positions.add(item.x + ',' + item.y);
+    }
+    assert.equal(positions.size, items.length, 'positions dupliquées sur ' + def.id);
+  }
+});
+
+test('les pages du rack chargent la calibration avant le moteur', () => {
+  for (const page of ['new.html', 'patch.html']) {
+    const html = readFileSync(new URL('../' + page, import.meta.url), 'utf8');
+    const calibration = html.indexOf('assets/photo-layout.js');
+    const rack = html.indexOf('assets/rack.js');
+    assert.ok(calibration >= 0 && calibration < rack, page);
   }
 });
 
