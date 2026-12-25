@@ -63,11 +63,14 @@ SITE_URL = "https://eurorack.astrocdl.com/"
 
 [[routes]]
 pattern = "eurorack-api.astrocdl.com"
+zone_name = "astrocdl.com"
 custom_domain = true
 ```
 
-Le déploiement crée le Custom Domain **https://eurorack-api.astrocdl.com**, son record DNS et son
-certificat. L'ancienne origine GitHub Pages reste dans `ALLOWED_ORIGIN` pendant la migration.
+`zone_name` indique explicitement la zone racine à Wrangler, qui ne doit pas confondre le sous-domaine
+API avec la zone. Le déploiement crée le Custom Domain **https://eurorack-api.astrocdl.com**, son
+record DNS et son certificat. L'ancienne origine GitHub Pages reste dans `ALLOWED_ORIGIN` pendant la
+migration.
 
 ### Déploiement continu avec GitHub Actions
 
