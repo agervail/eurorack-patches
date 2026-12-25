@@ -18,4 +18,5 @@ SITE_URL = "https://eurorack.astrocdl.com/"
 # Cloudflare crée le record DNS et le certificat du Custom Domain API.
 [[routes]]
 pattern = "eurorack-api.astrocdl.com"
+zone_name = "astrocdl.com"
 custom_domain = true
