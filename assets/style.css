@@ -950,3 +950,208 @@ main {
 .rack-readonly .module-photo .control {
   cursor: default;
 }
+
+/* ---------- Page de calibration ---------- */
+
+.calibrate-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+  margin: 1rem 0 1.5rem;
+}
+
+.calibrate-toolbar label {
+  font-weight: 600;
+}
+
+.calibrate-toolbar select {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  padding: 0.45rem 0.7rem;
+  font: inherit;
+}
+
+.calibrate-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.calibrate-stage-wrapper {
+  overflow-x: auto;
+  padding: 1rem;
+  background: #0f1116;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.calibrate-stage {
+  display: flex;
+  justify-content: center;
+  min-width: 320px;
+}
+
+.calibrate-photo {
+  width: min(560px, 100%);
+  max-width: none;
+  margin: 0;
+  touch-action: none;
+}
+
+.calibrate-overlay {
+  position: absolute;
+  width: var(--overlay-size);
+  transform: translate(-50%, -50%);
+  z-index: 5;
+  cursor: grab;
+  touch-action: none;
+  border-radius: 4px;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  transition: outline-color 80ms ease;
+}
+
+.calibrate-overlay:active,
+.calibrate-overlay-dragging {
+  cursor: grabbing;
+}
+
+.calibrate-overlay:focus-visible {
+  outline-color: #fff;
+}
+
+.calibrate-overlay-selected {
+  outline-color: var(--accent);
+  z-index: 6;
+}
+
+.calibrate-overlay-knob {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(245, 166, 35, 0.55), rgba(245, 166, 35, 0.15) 70%);
+  border: 2px solid var(--accent);
+}
+
+.calibrate-overlay-slider {
+  height: var(--overlay-height);
+  background: rgba(66, 212, 244, 0.2);
+  border: 2px solid var(--accent-2);
+}
+
+.calibrate-overlay-button {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: rgba(160, 160, 160, 0.3);
+  border: 2px solid #aaa;
+}
+
+.calibrate-overlay-jack,
+.calibrate-overlay-in,
+.calibrate-overlay-out {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, rgba(12, 14, 18, 0.7) 55%, rgba(74, 81, 98, 0.5) 60%, rgba(17, 20, 26, 0.7) 100%);
+}
+
+.calibrate-overlay-in {
+  border: 2px solid var(--accent-2);
+  box-shadow: 0 0 0 2px rgba(66, 212, 244, 0.35);
+}
+
+.calibrate-overlay-out {
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 0 2px rgba(245, 166, 35, 0.35);
+}
+
+.calibrate-overlay-label {
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 9px;
+  line-height: 1.2;
+  color: #fff;
+  background: rgba(20, 22, 26, 0.85);
+  padding: 1px 4px;
+  border-radius: 3px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.calibrate-sidebar h2 {
+  margin: 0 0 0.3rem;
+  font-size: 1rem;
+}
+
+.calibrate-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.calibrate-group h3 {
+  margin: 0.4rem 0 0.3rem;
+  font-size: 0.8rem;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.calibrate-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-dim);
+  padding: 0.3rem 0.6rem;
+  margin-bottom: 3px;
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.calibrate-item:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.calibrate-item-selected {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: #211b12;
+}
+
+.calibrate-export {
+  margin-top: 2rem;
+}
+
+.calibrate-export textarea {
+  width: 100%;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  padding: 0.8rem;
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+@media (max-width: 900px) {
+  .calibrate-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .calibrate-list {
+    max-height: 40vh;
+  }
+}

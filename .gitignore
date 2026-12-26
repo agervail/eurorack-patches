@@ -1,0 +1,6 @@
+node_modules/
+tests/browser/results/
+tests/browser/report/
+tests/browser/snapshots/
+test-results/
+playwright-report/

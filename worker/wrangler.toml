@@ -15,6 +15,12 @@ ALLOWED_ORIGIN = "https://eurorack.astrocdl.com,https://agervail.github.io,http:
 # URL publique du site, utilisée pour les redirections après connexion.
 SITE_URL = "https://eurorack.astrocdl.com/"
 
+# Rate limiting (fenêtre fixe de 60 s par IP et par route, via Cache API).
+# Mettre à 0 pour désactiver une limite. Défauts : login=10, callback=20, patches=5.
+# RL_LOGIN_LIMIT = "10"
+# RL_CALLBACK_LIMIT = "20"
+# RL_PATCHES_LIMIT = "5"
+
 # Cloudflare crée le record DNS et le certificat du Custom Domain API.
 [[routes]]
 pattern = "eurorack-api.astrocdl.com"

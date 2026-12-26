@@ -113,6 +113,7 @@
       '<nav class="site-nav">' +
       '<a href="index.html"' + (active === 'home' ? ' class="active"' : '') + '>Patches</a>' +
       '<a href="new.html"' + (active === 'new' ? ' class="active"' : '') + '>Nouveau patch</a>' +
+      '<a href="calibrate.html"' + (active === 'calibrate' ? ' class="active"' : '') + '>Calibration</a>' +
       '<a href="' + escapeHtml(config().repoUrl) + '" target="_blank" rel="noopener">GitHub</a>' +
       '</nav>' +
       '<div class="auth-zone" id="auth-zone"></div>' +

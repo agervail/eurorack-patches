@@ -35,9 +35,10 @@ migration.
    - **Authorization callback URL** : `https://eurorack-api.astrocdl.com/auth/callback`.
 3. Récupère le **Client ID** et génère un **Client Secret**. Ce secret ne doit jamais être commité.
 
-L'app demande les scopes `public_repo` (écrire les fichiers des patches dans ce repo public) et
-`read:user` (lire le login et l'avatar). **Seuls les collaborateurs du repo avec droits d'écriture
-pourront se connecter et sauvegarder** : le worker vérifie la permission à chaque connexion.
+L'app demande uniquement le scope `public_repo` (écrire les fichiers des patches dans ce repo
+public). Le login et l'avatar sont lus via `GET /user`, qui retourne les informations publiques
+sans scope supplémentaire. **Seuls les collaborateurs du repo avec droits d'écriture pourront se
+connecter et sauvegarder** : le worker vérifie la permission à chaque connexion.
 
 ## 3. Déployer le worker Cloudflare
 
@@ -152,6 +153,53 @@ La consultation des patches reste publique.
    deux commits doivent apparaître dans l'historique du repo (`patches/<id>.json` et
    `patches/index.json`), à ton nom.
 4. Recharge la page d'accueil : le patch apparaît après le déploiement Pages.
+
+## Rollback
+
+### Annuler un déploiement du worker
+
+1. **Identifier la version à restaurer** : dans le dashboard Cloudflare, ouvre **Workers & Pages →
+   eurorack-patches → Settings → Versions** (ou **Deployments** selon l'interface). Chaque déploiement
+   y est listé avec son horodatage.
+2. **Redéployer la version précédente** :
+   ```bash
+   cd worker
+   # Lister les versions récentes
+   npx wrangler versions list
+   # Déployer une version précise (remplacer <version-id>)
+   npx wrangler versions deploy <version-id>
+   ```
+   Ou directement depuis le dashboard : clique sur les **⋯** à côté de la version souhaitée puis
+   **Redeploy**.
+3. **En urgence, revenir au code précédent** : identifie le commit Git correspondant à la version
+   stable, puis :
+   ```bash
+   git revert <commit-de-la-regression>
+   git push origin main
+   ```
+   Le workflow GitHub Actions redéploiera automatiquement le worker depuis le code reverté.
+
+### Révoquer les sessions en cas de compromission
+
+Si le `SESSION_SECRET` est compromis, génère-en un nouveau et mets-le à jour :
+
+```bash
+npx wrangler secret put SESSION_SECRET   # nouvelle valeur : openssl rand -hex 32
+```
+
+Toutes les sessions existantes seront invalidées (le chiffrement AES-GCM échouera à la déchiffrement).
+Les utilisateurs devront se reconnecter.
+
+### Désactiver temporairement la sauvegarde
+
+Pour mettre le site en lecture seule sans redéployer, ajoute dans `wrangler.toml` :
+
+```toml
+RL_PATCHES_LIMIT = "0"
+```
+
+puis `npx wrangler deploy`. Les sauvegardes retourneront une erreur 429. Pour réactiver, retire la
+ligne et redéploie.
 
 ## Dépannage
 

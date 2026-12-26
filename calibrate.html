@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Calibration des photos — Eurorack Patches</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <main id="calibrate-page">
+    <h1>Calibration des photos</h1>
+    <p class="cabling-help">
+      Sélectionne un module, puis glisse les potentiomètres et jacks superposés pour les aligner
+      sur la photo. Les coordonnées sont exprimées en pourcentage de la largeur/hauteur de la photo.
+      Clique sur <strong>Exporter</strong> pour générer le bloc <code>photo-layout.js</code> corresponding.
+    </p>
+
+    <div class="calibrate-toolbar">
+      <label for="module-select">Module :</label>
+      <select id="module-select"></select>
+      <button type="button" class="button button-secondary" id="reset-button">↺ Réinitialiser</button>
+      <button type="button" class="button" id="export-button">⬇ Exporter les coordonnées</button>
+    </div>
+
+    <div class="calibrate-layout">
+      <div class="calibrate-stage-wrapper">
+        <div id="calibrate-stage" class="calibrate-stage"></div>
+      </div>
+      <aside class="calibrate-sidebar">
+        <h2>Contrôles et jacks</h2>
+        <p class="muted" id="calibrate-hint">Clique sur un élément pour le sélectionner, puis utilise les flèches du clavier pour un ajustement fin (Maj = pas de 5).</p>
+        <div id="calibrate-list" class="calibrate-list"></div>
+      </aside>
+    </div>
+
+    <div id="calibrate-export" class="calibrate-export" hidden>
+      <h2>Coordonnées exportées</h2>
+      <p class="muted">Copie ce bloc dans <code>assets/photo-layout.js</code>, à la place de l'entrée du module.</p>
+      <textarea id="calibrate-export-text" readonly rows="30"></textarea>
+    </div>
+  </main>
+  <script src="assets/config.js"></script>
+  <script src="assets/modules.js"></script>
+  <script src="assets/photo-layout.js"></script>
+  <script src="assets/common.js"></script>
+  <script src="assets/calibrate.js"></script>
+</body>
+</html>
