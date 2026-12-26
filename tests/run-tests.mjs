@@ -295,7 +295,8 @@ test('/auth/login redirige vers GitHub avec un cookie de état', async () => {
   assert.ok(location.startsWith('https://github.com/login/oauth/authorize?'));
   assert.match(location, /client_id=test-client-id/);
   assert.match(location, /state=[0-9a-f]{32}/);
-  assert.match(location, /scope=public_repo/);
+  assert.match(location, /scope=public_repo(&|$)/);
+  assert.doesNotMatch(location, /read:user/);
   const authorizeUrl = new URL(location);
   assert.equal(
     authorizeUrl.searchParams.get('redirect_uri'),
@@ -494,4 +495,111 @@ test('waitForPatchPublication abandonne après le nombre maximal d’essais', as
   assert.equal(result, false);
   assert.equal(calls, 3);
   assert.equal(sleeps, 2);
+});
+
+/* ---------- Rate limiting et sécurité ---------- */
+
+test('les en-têtes de sécurité sont présents sur les réponses', async () => {
+  const response = await worker.fetch(new Request('https://worker.example/api/me'), env);
+  assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
+  assert.equal(response.headers.get('X-Frame-Options'), 'DENY');
+  assert.equal(response.headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin');
+});
+
+test('les en-têtes de sécurité sont présents sur les réponses OPTIONS', async () => {
+  const response = await worker.fetch(
+    new Request('https://worker.example/api/patches', {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://agervail.github.io' },
+    }),
+    env
+  );
+  assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
+  assert.equal(response.headers.get('X-Frame-Options'), 'DENY');
+});
+
+test('le rate limiting bloque après la limite sur /api/patches', async () => {
+  const limitedEnv = Object.assign({}, env, { RL_PATCHES_LIMIT: '3' });
+  const request = () => new Request('https://worker.example/api/patches', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'CF-Connecting-IP': '203.0.113.42',
+    },
+    body: JSON.stringify(validPatch()),
+  });
+
+  // Les 3 premières requêtes passent (401 car pas de session, mais pas 429)
+  for (let i = 0; i < 3; i += 1) {
+    const response = await worker.fetch(request(), limitedEnv);
+    assert.notEqual(response.status, 429, 'requête ' + (i + 1) + ' ne devrait pas être limitée');
+  }
+
+  // La 4e est bloquée
+  const blocked = await worker.fetch(request(), limitedEnv);
+  assert.equal(blocked.status, 429);
+  assert.ok(blocked.headers.get('Retry-After'));
+  const body = await blocked.json();
+  assert.match(body.error, /Trop de requêtes/);
+});
+
+test('le rate limiting est désactivé quand la limite est à 0', async () => {
+  const disabledEnv = Object.assign({}, env, { RL_PATCHES_LIMIT: '0' });
+  const request = () => new Request('https://worker.example/api/patches', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'CF-Connecting-IP': '203.0.113.99',
+    },
+    body: JSON.stringify(validPatch()),
+  });
+
+  for (let i = 0; i < 10; i += 1) {
+    const response = await worker.fetch(request(), disabledEnv);
+    assert.notEqual(response.status, 429, 'requête ' + (i + 1) + ' ne devrait pas être limitée');
+  }
+});
+
+test('le rate limiting sur /auth/login suit la limite configurée', async () => {
+  const limitedEnv = Object.assign({}, env, { RL_LOGIN_LIMIT: '2' });
+  const request = () => new Request('https://worker.example/auth/login', {
+    headers: { 'CF-Connecting-IP': '198.51.100.7' },
+  });
+
+  const first = await worker.fetch(request(), limitedEnv);
+  assert.equal(first.status, 302);
+  const second = await worker.fetch(request(), limitedEnv);
+  assert.equal(second.status, 302);
+  const third = await worker.fetch(request(), limitedEnv);
+  assert.equal(third.status, 429);
+});
+
+test('des IPs différentes ont des compteurs de rate limit indépendants', async () => {
+  const limitedEnv = Object.assign({}, env, { RL_LOGIN_LIMIT: '1' });
+
+  const req1 = await worker.fetch(
+    new Request('https://worker.example/auth/login', {
+      headers: { 'CF-Connecting-IP': '192.0.2.1' },
+    }),
+    limitedEnv
+  );
+  assert.equal(req1.status, 302);
+
+  // Même IP : bloquée
+  const req1bis = await worker.fetch(
+    new Request('https://worker.example/auth/login', {
+      headers: { 'CF-Connecting-IP': '192.0.2.1' },
+    }),
+    limitedEnv
+  );
+  assert.equal(req1bis.status, 429);
+
+  // IP différente : passe
+  const req2 = await worker.fetch(
+    new Request('https://worker.example/auth/login', {
+      headers: { 'CF-Connecting-IP': '192.0.2.2' },
+    }),
+    limitedEnv
+  );
+  assert.equal(req2.status, 302);
 });

@@ -38,20 +38,42 @@ module = ajouter une entrée dans ce fichier et dans la disposition par défaut.
   souris (glisser verticalement, double-clic = valeur par défaut), câblage en cliquant sur une sortie
   puis une entrée, suppression d'un câble en cliquant dessus.
 - **Export JSON** de secours quand la sauvegarde en ligne n'est pas configurée.
+- **Calibration visuelle** (`calibrate.html`) : déplacer les potentiomètres et jacks superposés
+  sur les photos de façade à la souris ou au clavier (flèches, Maj = pas de 5), puis exporter les
+  coordonnées au format de `assets/photo-layout.js`.
+- **Tests navigateur** (Playwright) : captures d'écran desktop et mobile de la calibration, du rack
+  et de l'accueil, plus tests d'interaction (glisser-déposer, clavier, export).
 
 ## Architecture
 
 ```
 index.html / new.html / patch.html   Pages statiques (GitHub Pages)
+calibrate.html                       Mode de calibration visuelle des photos de modules
 assets/                              CSS, données des modules, moteur de rack, scripts des pages
 patches/                             Un fichier JSON par patch + index.json (liste pour l'accueil)
 worker/                              Cloudflare Worker : OAuth GitHub + commits via l'API GitHub
+tests/                               Tests Node (unitaires) et Playwright (navigateur + captures)
 docs/DEPLOYMENT.md                   Mise en service (Pages, OAuth App, worker, secrets)
 ```
 
 Le front est 100 % statique. La sauvegarde passe par le worker, car un token GitHub ne peut pas
 être stocké dans du JavaScript côté client. Le token OAuth de l'utilisateur est chiffré (AES-GCM)
 dans un cookie `HttpOnly` et n'est jamais exposé au navigateur.
+
+### Sécurité du worker
+
+- **Scope OAuth minimal** : `public_repo` uniquement (le login et l'avatar sont publics, lus via
+  `GET /user` sans scope supplémentaire).
+- **Rate limiting** : fenêtre fixe de 60 s par IP et par route (Cache API en production, mémoire
+  en local). Limites par défaut : 10 req/min sur `/auth/login`, 20 sur `/auth/callback`, 5 sur
+  `/api/patches`. Configurable via `RL_LOGIN_LIMIT`, `RL_CALLBACK_LIMIT`, `RL_PATCHES_LIMIT`
+  (0 = désactivé).
+- **En-têtes de sécurité** : `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` restrictif.
+- **Rollback** : procédure documentée dans [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#rollback)
+  (versions Cloudflare, `git revert`, révocation des sessions).
+- **Previews de PR** : le workflow `worker-preview.yml` déploie une version de prévisualisation
+  du worker sur chaque PR et commente l'URL.
 
 ## Format d'un patch
 
@@ -85,6 +107,14 @@ python3 -m http.server 8080
 
 # Worker (dans worker/, nécessite wrangler et les secrets configurés)
 npx wrangler dev
+
+# Tests unitaires (Node, sans dépendance)
+node --test tests/run-tests.mjs
+
+# Tests navigateur (Playwright, captures desktop + mobile)
+npm install
+npx playwright install --with-deps chromium
+npx playwright test
 ```
 
 ## Mise en service

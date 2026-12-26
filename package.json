@@ -1,0 +1,16 @@
+{
+  "name": "eurorack-patches",
+  "version": "1.0.0",
+  "description": "Site statique pour sauvegarder et consulter les patches Eurorack",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/run-tests.mjs",
+    "test:browser": "playwright test",
+    "test:all": "npm run test && npm run test:browser"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "playwright": "^1.66.1"
+  }
+}

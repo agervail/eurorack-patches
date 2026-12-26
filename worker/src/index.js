@@ -26,6 +26,16 @@ const OAUTH_DURATION_S = 600;
 const MAX_BODY_BYTES = 200 * 1024;
 const GITHUB_API = 'https://api.github.com';
 
+/* Rate limiting : fenêtre fixe par IP et par route, stockée dans le Cache API
+ * (partagé entre les isolats du même datacenter). Les limites sont configurables
+ * via les variables d'environnement RATE_LIMIT_* dans wrangler.toml. */
+const RATE_LIMIT_WINDOW_S = 60;
+const RATE_LIMITS = {
+  '/auth/login': { limit: 10, prefix: 'rl_login' },
+  '/auth/callback': { limit: 20, prefix: 'rl_callback' },
+  '/api/patches': { limit: 5, prefix: 'rl_patches' },
+};
+
 /* ---------- Utilitaires ---------- */
 
 function b64urlEncode(bytes) {
@@ -113,6 +123,76 @@ async function getSession(request, env) {
   const session = await decryptValue(env, value);
   if (!session || !session.exp || session.exp < Date.now() / 1000) return null;
   return session;
+}
+
+/* ---------- Rate limiting ---------- */
+
+/* Compteur en mémoire utilisé quand le Cache API n'est pas disponible
+ * (tests Node.js, wrangler dev local). En production, le Cache API est
+ * partagé entre les isolats du même datacenter. */
+const memoryRateLimitStore = new Map();
+
+function clientIp(request) {
+  return request.headers.get('CF-Connecting-IP') ||
+    request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
+    'unknown';
+}
+
+async function getRateLimitCount(cacheKey) {
+  if (typeof caches !== 'undefined' && caches.default) {
+    try {
+      const cached = await caches.default.match(cacheKey);
+      if (cached) return Number(await cached.text()) || 0;
+      return 0;
+    } catch (error) {
+      /* fall through to memory store */
+    }
+  }
+  const entry = memoryRateLimitStore.get(cacheKey);
+  if (!entry || entry.expires < Date.now()) return 0;
+  return entry.count;
+}
+
+async function setRateLimitCount(cacheKey, count) {
+  if (typeof caches !== 'undefined' && caches.default) {
+    try {
+      await caches.default.put(cacheKey, new Response(String(count), {
+        headers: { 'Cache-Control': 'max-age=' + (RATE_LIMIT_WINDOW_S * 2) },
+      }));
+      return;
+    } catch (error) {
+      /* fall through to memory store */
+    }
+  }
+  memoryRateLimitStore.set(cacheKey, {
+    count,
+    expires: Date.now() + RATE_LIMIT_WINDOW_S * 2 * 1000,
+  });
+}
+
+async function checkRateLimit(request, env, path) {
+  const config = RATE_LIMITS[path];
+  if (!config) return null;
+
+  const envLimit = env[config.prefix.toUpperCase() + '_LIMIT'];
+  const limit = envLimit !== undefined && envLimit !== '' ? Number(envLimit) : config.limit;
+  if (limit <= 0) return null; // rate limiting désactivé
+
+  const ip = clientIp(request);
+  const window = Math.floor(Date.now() / 1000 / RATE_LIMIT_WINDOW_S);
+  const cacheKey = 'https://rate-limit.internal/' + config.prefix + '/' + ip + '/' + window;
+
+  const previous = await getRateLimitCount(cacheKey);
+  const count = previous + 1;
+  await setRateLimitCount(cacheKey, count);
+
+  if (count > limit) {
+    const retryAfter = RATE_LIMIT_WINDOW_S - (Math.floor(Date.now() / 1000) % RATE_LIMIT_WINDOW_S);
+    return json(request, env, { error: 'Trop de requêtes. Réessaie dans ' + retryAfter + ' secondes.' }, 429, {
+      'Retry-After': String(retryAfter),
+    });
+  }
+  return null;
 }
 
 /* ---------- CORS ---------- */
@@ -304,7 +384,7 @@ async function handleLogin(request, env) {
   const authorize = new URL('https://github.com/login/oauth/authorize');
   authorize.searchParams.set('client_id', env.GITHUB_CLIENT_ID);
   authorize.searchParams.set('redirect_uri', callbackUrl);
-  authorize.searchParams.set('scope', 'public_repo read:user');
+  authorize.searchParams.set('scope', 'public_repo');
   authorize.searchParams.set('state', state);
 
   return new Response(null, {
@@ -475,6 +555,17 @@ async function handleCreatePatch(request, env, session) {
   return json(request, env, { ok: true, id, file: filePath, warning: indexWarning }, 201);
 }
 
+/* ---------- En-têtes de sécurité ---------- */
+
+function securityHeaders() {
+  return {
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  };
+}
+
 /* ---------- Point d'entrée ---------- */
 
 export default {
@@ -483,35 +574,49 @@ export default {
     const path = url.pathname.replace(/\/$/, '') || '/';
 
     if (request.method === 'OPTIONS') {
-      return new Response(null, { status: 204, headers: corsHeaders(request, env) });
+      return new Response(null, {
+        status: 204,
+        headers: Object.assign(corsHeaders(request, env), securityHeaders()),
+      });
     }
 
     try {
-      if (path === '/auth/login' && request.method === 'GET') return await handleLogin(request, env);
-      if (path === '/auth/callback' && request.method === 'GET') return await handleCallback(request, env);
+      const rateLimited = await checkRateLimit(request, env, path);
+      if (rateLimited) return rateLimited;
 
-      if (path === '/auth/logout' && request.method === 'POST') {
-        return json(request, env, { ok: true }, 200, {
+      let response;
+      if (path === '/auth/login' && request.method === 'GET') {
+        response = await handleLogin(request, env);
+      } else if (path === '/auth/callback' && request.method === 'GET') {
+        response = await handleCallback(request, env);
+      } else if (path === '/auth/logout' && request.method === 'POST') {
+        response = json(request, env, { ok: true }, 200, {
           'Set-Cookie': cookieHeader(SESSION_COOKIE, '', { sameSite: 'Lax', maxAge: 0 }),
         });
-      }
-
-      if (path === '/api/me' && request.method === 'GET') {
+      } else if (path === '/api/me' && request.method === 'GET') {
         const session = await getSession(request, env);
-        if (!session) return json(request, env, { authenticated: false });
-        return json(request, env, {
-          authenticated: true,
-          user: { login: session.login, avatarUrl: session.avatarUrl },
-        });
-      }
-
-      if (path === '/api/patches' && request.method === 'POST') {
+        if (!session) {
+          response = json(request, env, { authenticated: false });
+        } else {
+          response = json(request, env, {
+            authenticated: true,
+            user: { login: session.login, avatarUrl: session.avatarUrl },
+          });
+        }
+      } else if (path === '/api/patches' && request.method === 'POST') {
         const session = await getSession(request, env);
-        if (!session) return json(request, env, { error: 'Authentification requise.' }, 401);
-        return await handleCreatePatch(request, env, session);
+        if (!session) {
+          response = json(request, env, { error: 'Authentification requise.' }, 401);
+        } else {
+          response = await handleCreatePatch(request, env, session);
+        }
+      } else {
+        response = json(request, env, { error: 'Route introuvable.' }, 404);
       }
 
-      return json(request, env, { error: 'Route introuvable.' }, 404);
+      const headers = new Headers(response.headers);
+      Object.entries(securityHeaders()).forEach(([key, value]) => headers.set(key, value));
+      return new Response(response.body, { status: response.status, headers });
     } catch (error) {
       return json(request, env, { error: 'Erreur interne : ' + error.message }, 500);
     }
