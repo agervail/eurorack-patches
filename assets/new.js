@@ -20,6 +20,23 @@
     },
   });
 
+  /* Bascule entre vue rack épurée et mode édition */
+  const rackToolbar = document.createElement('div');
+  rackToolbar.className = 'rack-toolbar';
+  const editToggle = document.createElement('button');
+  editToggle.type = 'button';
+  editToggle.className = 'button button-secondary button-small';
+  editToggle.textContent = '✏️ Mode édition';
+  editToggle.addEventListener('click', () => {
+    const next = !rack.isEditMode();
+    rack.setEditMode(next);
+    editToggle.textContent = next ? '👁️ Vue rack' : '✏️ Mode édition';
+    editToggle.classList.toggle('button-active', next);
+  });
+  rackToolbar.appendChild(editToggle);
+  const rackContainer = document.getElementById('rack');
+  rackContainer.parentNode.insertBefore(rackToolbar, rackContainer);
+
   let defaultInstanceCounter = 0;
   const defaultModules = window.EURORACK_DEFAULT_LAYOUT.flatMap((row, rowIndex) =>
     row.map((moduleId) => ({

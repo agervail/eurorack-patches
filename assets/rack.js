@@ -49,9 +49,11 @@
     let instanceCounter = 0;
     let connectionCounter = 0;
     let draggedInstanceId = null;
+    let editMode = false;
 
     container.classList.add('rack');
     container.classList.toggle('rack-readonly', opts.readonly);
+    container.classList.toggle('rack-clean', !editMode);
 
     const svg = document.createElementNS(SVG_NS, 'svg');
     svg.classList.add('rack-cables');
@@ -135,7 +137,7 @@
         path.setAttribute('stroke', connection.color);
         path.setAttribute('class', 'cable');
         path.dataset.connection = connection.id;
-        if (!opts.readonly) {
+        if (!opts.readonly && editMode) {
           const title = document.createElementNS(SVG_NS, 'title');
           title.textContent = 'Cliquer pour débrancher';
           path.appendChild(title);
@@ -501,7 +503,7 @@
       header.appendChild(title);
       header.appendChild(meta);
 
-      if (!opts.readonly) {
+      if (!opts.readonly && editMode) {
         const drag = document.createElement('button');
         drag.type = 'button';
         drag.className = 'module-drag-handle';
@@ -546,7 +548,7 @@
 
       const layoutControls = document.createElement('div');
       layoutControls.className = 'module-layout-controls';
-      if (!opts.readonly) {
+      if (!opts.readonly && editMode) {
         const rowItems = state.modules.filter((item) => item.row === instance.row);
         const position = rowItems.indexOf(instance);
         [
@@ -590,7 +592,7 @@
         photo.appendChild(el);
       });
 
-      if (!opts.readonly) header.appendChild(layoutControls);
+      if (!opts.readonly && editMode) header.appendChild(layoutControls);
       panel.appendChild(header);
       panel.appendChild(photo);
       return panel;
@@ -636,7 +638,7 @@
         rowElement.appendChild(rowModules);
         modulesLayer.appendChild(rowElement);
 
-        if (!opts.readonly) {
+        if (!opts.readonly && editMode) {
           rowElement.addEventListener('dragover', (event) => {
             if (!draggedInstanceId) return;
             event.preventDefault();
@@ -799,6 +801,19 @@
       if (event.key === 'Escape') cancelPending();
     });
 
+    function setEditMode(value) {
+      const next = Boolean(value);
+      if (next === editMode) return;
+      editMode = next;
+      container.classList.toggle('rack-clean', !editMode);
+      cancelPending();
+      renderModules();
+    }
+
+    function isEditMode() {
+      return editMode;
+    }
+
     return {
       addModule: addModule,
       removeModule: removeModule,
@@ -809,6 +824,8 @@
       drawCables: drawCables,
       cancelPending: cancelPending,
       isReadonly: opts.readonly,
+      setEditMode: setEditMode,
+      isEditMode: isEditMode,
     };
   }
 
